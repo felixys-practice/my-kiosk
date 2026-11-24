@@ -7,6 +7,8 @@ docker compose 실행 시켜야 함
 ## docker compose
 
 ## swagger + Scalar
+**접속 URL**
+http://localhost:3000/reference#description/introduction
 
 ## eslint 검사
 
@@ -15,3 +17,6 @@ docker compose 실행 시켜야 함
 ## prisma
 
 ## package.json script
+
+## 환불
+### 시드 데이터
