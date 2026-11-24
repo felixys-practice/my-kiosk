@@ -309,7 +309,7 @@ export class RefundRecoveryService {
       return inquiryClaimResult;
 
     // 2. PG 조회는 트랜잭션 밖에서 한다
-    const result = await this.pgService.inquirePaymentCancel({
+    const result = await this.pgService.inquirePaymentCancelResult({
       paymentCancelId,
     });
     const resendResult = await this.applyInquiryResult(

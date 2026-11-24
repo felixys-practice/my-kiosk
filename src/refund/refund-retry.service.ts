@@ -86,7 +86,7 @@ export class RefundRetryService {
     if (claimed) return claimed;
 
     // 2. PG 조회는 트랜잭션 밖에서 한다
-    const inquiry = await this.pgService.inquirePaymentCancel({
+    const inquiry = await this.pgService.inquirePaymentCancelResult({
       paymentCancelId: candidate.id,
     });
 
@@ -158,8 +158,8 @@ export class RefundRetryService {
           );
           await this.refundRepository.updateRefundPayout(tx, refundId, {
             payoutStatus: RefundPayoutStatus.PENDING,
-            actionCode: null,
-            actionReason: null,
+            payoutIssueCode: null,
+            payoutIssueReason: null,
           });
           actionLogs.push({
             transactionId: `REFUND-${refundId}-${candidate.id}`,

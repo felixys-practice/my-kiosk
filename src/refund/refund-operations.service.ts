@@ -35,7 +35,7 @@ import {
   RefundPayoutUnresolvedError,
 } from './errors';
 
-/** 별도 지급 장기 미확인 알림 종류(API 계약 §10 actionCode와 같은 이름) */
+/** 별도 지급 장기 미확인 알림 종류(API 계약 §10 payoutIssueCode와 같은 이름) */
 const manualConfirmationAlertKind = 'MANUAL_CONFIRMATION_REQUIRED';
 
 /** 별도 환불금 지급 예약 요청 */
@@ -287,7 +287,7 @@ export class RefundOperationsService {
           // PG 결과 모순은 이 지급과 별개로 운영자 확인이 남아 있으므로 지급 완료·검토 완료로 바꾸지 않는다
           const settled =
             paidAmount === refund.amount &&
-            refund.actionCode !== 'PG_RESULT_CONFLICT';
+            refund.payoutIssueCode !== 'PG_RESULT_CONFLICT';
           // 부족액 지급으로 미지급액이 0이 되면 이 증빙으로 부족 지급 검토도 함께 마친다(API 계약 §5 confirm)
           await this.operationsRepository.applyManualPaid(tx, refundId, {
             paidAmount,

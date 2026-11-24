@@ -33,7 +33,7 @@ import { ShopNotFoundError, TicketNotFoundError } from './errors';
 describe('매장 환불 확정 저장 (실제 DB)', () => {
   const pgServiceMock = {
     requestPaymentCancel: vi.fn(),
-    inquirePaymentCancel: vi.fn(),
+    inquirePaymentCancelResult: vi.fn(),
   };
   let app: INestApplication;
   let prisma: PrismaService;

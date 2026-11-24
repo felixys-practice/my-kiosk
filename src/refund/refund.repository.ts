@@ -16,7 +16,7 @@ import {
   TicketStatus,
   UsageSessionStatus,
 } from '@prisma/client';
-import { CustomerRefundCandidate } from './refund-policy';
+import { CustomerRefundCheckInfo } from './refund-policy';
 import { AcceptanceLockTargets } from './refund-locking.repository';
 import { PayoutRetryState } from './refund-retry.policy';
 import { PrismaService, TransactionClient } from 'src/prisma/prisma.service';
@@ -26,7 +26,7 @@ export const refundPolicyVersion = 'v0.4';
 
 /** 고객 환불 판정 후보와 잠글 행 */
 export type CustomerRefundTarget = {
-  candidate: CustomerRefundCandidate;
+  customerRefundCheckInfo: CustomerRefundCheckInfo;
   lockTargets: AcceptanceLockTargets;
   paymentId: string;
   orderItemId: string;
@@ -71,8 +71,8 @@ export type RefundPayoutUpdate = {
   payoutStatus?: RefundPayoutStatus;
   paidAt?: Date | null;
   reviewRequired?: boolean;
-  actionCode?: string | null;
-  actionReason?: string | null;
+  payoutIssueCode?: string | null;
+  payoutIssueReason?: string | null;
 };
 
 /** 확정할 환불 내용 */
@@ -185,7 +185,7 @@ export class RefundRepository {
         usageSessionIds: ticket.usageSessions.map((session) => session.id),
         seatAssignmentIds: ticket.seatAssignments.map((row) => row.id),
       },
-      candidate: {
+      customerRefundCheckInfo: {
         ownerId: ticket.userId,
         paymentStatus: payment.status,
         paidAmount: ticket.orderItem.amount,
@@ -708,12 +708,15 @@ export class RefundRepository {
    */
   async findPayoutStateByPaymentCancelId(
     paymentCancelId: string,
-  ): Promise<{ payoutStatus: RefundPayoutStatus; actionCode: string | null }> {
+  ): Promise<{
+    payoutStatus: RefundPayoutStatus;
+    payoutIssueCode: string | null;
+  }> {
     const storedPaymentCancel =
       await this.prisma.paymentCancel.findUniqueOrThrow({
         where: { id: paymentCancelId },
         select: {
-          refund: { select: { payoutStatus: true, actionCode: true } },
+          refund: { select: { payoutStatus: true, payoutIssueCode: true } },
         },
       });
     return storedPaymentCancel.refund;
@@ -876,7 +879,7 @@ export class RefundRepository {
         payoutStatus: true,
         amount: true,
         paidAmount: true,
-        actionCode: true,
+        payoutIssueCode: true,
         paymentCancels: {
           orderBy: { attemptNumber: 'asc' },
           select: {
@@ -897,7 +900,7 @@ export class RefundRepository {
         payoutStatus: refund.payoutStatus,
         amount: refund.amount,
         paidAmount: refund.paidAmount,
-        actionCode: refund.actionCode,
+        payoutIssueCode: refund.payoutIssueCode,
         paymentCancels: refund.paymentCancels.map((paymentCancel) => ({
           status: paymentCancel.status,
           claimUntil: paymentCancel.claimUntil,
@@ -1057,8 +1060,8 @@ export class RefundRepository {
       data: {
         payoutStatus: RefundPayoutStatus.PENDING,
         payoutMethod: RefundPayoutMethod.PG,
-        actionCode: null,
-        actionReason: null,
+        payoutIssueCode: null,
+        payoutIssueReason: null,
       },
     });
     return createdPaymentCancel.id;
@@ -1076,7 +1079,7 @@ export class RefundRepository {
         decisionStatus: true,
         amount: true,
         payoutStatus: true,
-        actionCode: true,
+        payoutIssueCode: true,
         acceptedAt: true,
         terminatedAt: true,
         orderItem: { select: { ticket: { select: { id: true } } } },
@@ -1091,7 +1094,7 @@ export class RefundRepository {
       decisionStatus: refund.decisionStatus,
       amount: refund.amount,
       payoutStatus: refund.payoutStatus,
-      actionCode: refund.actionCode,
+      payoutIssueCode: refund.payoutIssueCode,
       acceptedAt: refund.acceptedAt!,
       terminatedAt: refund.terminatedAt!,
       ticketId: refund.orderItem!.ticket!.id,
@@ -1113,7 +1116,7 @@ export class RefundRepository {
         amount: true,
         paidAmount: true,
         payoutStatus: true,
-        actionCode: true,
+        payoutIssueCode: true,
       },
     });
   }

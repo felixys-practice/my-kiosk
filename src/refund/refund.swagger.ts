@@ -40,7 +40,7 @@ export const refundAcceptanceSchema = object({
   amount: integer,
   payoutStatus: enumeration(RefundPayoutStatus),
   paymentCancelId: nullable(uuid),
-  actionCode: nullable(text),
+  payoutIssueCode: nullable(text),
   acceptedAt: date,
   terminatedAt: date,
 });
@@ -67,8 +67,8 @@ export const refundSchema = object({
   reviewRequired: boolean,
   paymentCancelId: nullable(uuid),
   attemptStatus: nullable(enumeration(PaymentCancelStatus)),
-  actionCode: nullable(text),
-  actionReason: nullable(text),
+  payoutIssueCode: nullable(text),
+  payoutIssueReason: nullable(text),
   paidAt: nullable(date),
 });
 
@@ -198,7 +198,7 @@ export const pgCheckSchema = object({
     amount: integer,
     paidAmount: integer,
     payoutStatus: enumeration(RefundPayoutStatus),
-    actionCode: nullable(text),
+    payoutIssueCode: nullable(text),
   }),
 });
 export const reservationSchema = object({

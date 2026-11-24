@@ -59,13 +59,13 @@ PgModule은 RefundModule·PaymentModule을 import하지 않는다. 전역 모듈
 
 ## 메서드와 호출 순서
 
-[계약](contracts/pg-client.md)에 따라 requestPaymentCancel·inquirePaymentCancel을 PgService와 PgClient에 같은 이름으로 둔다.
+[계약](contracts/pg-client.md)에 따라 requestPaymentCancel·inquirePaymentCancelResult을 PgService와 PgClient에 같은 이름으로 둔다.
 
 1. 기존 환불 확정 트랜잭션이 이용 종료·금액·최초 취소 요청·담당을 저장한다.
 2. 커밋 후 고객·매장 환불의 최초 요청은 RefundAcceptanceExecutionService.sendAccepted가 PgService.requestPaymentCancel을 호출하고 RefundDispatchService.recordSendResult에 결과 반영을 맡긴다. 시스템 환불 전송과 재전송은 RefundDispatchService가 PgService.requestPaymentCancel을 호출한다.
 3. 서비스는 선택된 클라이언트를 제한 시간 안에 호출한다.
 4. 즉시 성공이면 기존 결과 서비스가 실제액·원장·지급 상태를 반영한다. 미확정이면 기존 일정으로 조회한다.
-5. 복구·재시도 서비스는 PgService.inquirePaymentCancel을 호출하고 기존 상태별 규칙을 적용한다.
+5. 복구·재시도 서비스는 PgService.inquirePaymentCancelResult을 호출하고 기존 상태별 규칙을 적용한다.
 
 기존 승인 콜백이 만드는 시스템 환불도 1~5의 환불 경로로 이어진다. 승인 결과 반영은 바꾸지 않는다.
 

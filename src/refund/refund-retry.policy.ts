@@ -10,7 +10,7 @@ export type PayoutRetryState = {
   payoutStatus: RefundPayoutStatus;
   amount: number; // 확정된 환불 금액
   paidAmount: number; // 실제 환불금 지급액 합계
-  actionCode: string | null; // 조치 사유 코드(PG_RESULT_CONFLICT 등)
+  payoutIssueCode: string | null; // 조치 사유 코드(PG_RESULT_CONFLICT 등)
   paymentCancels: { status: PaymentCancelStatus; claimUntil: Date | null }[]; // 이 환불의 PG 취소 요청들
   activeManualPayout: boolean; // 활성(RESERVED) 별도 환불금 지급 예약 여부
 };
@@ -44,7 +44,7 @@ export function hasUnresolvedPayout(
 ): boolean {
   return (
     state.activeManualPayout ||
-    state.actionCode === 'PG_RESULT_CONFLICT' ||
+    state.payoutIssueCode === 'PG_RESULT_CONFLICT' ||
     state.paymentCancels.some(
       (paymentCancel) =>
         !finalStatuses.includes(paymentCancel.status) ||

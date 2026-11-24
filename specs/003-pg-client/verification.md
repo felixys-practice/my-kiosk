@@ -17,7 +17,7 @@
 - PgService: sendCancel·inquireCancel → PgCancelClient.send·inquire. 결과 타입은 pg.types.ts.
 - 환불 직접 호출자: RefundAcceptanceExecutionService·RefundDispatchService는 취소 요청, RefundRecoveryService·RefundRetryService는 취소 조회를 호출한다.
 - 기존 승인 요청의 requestVan·requestedPayment와 승인 콜백 업무는 변경하지 않는다. 승인액 불일치·좌석 실패의 시스템 환불은 위 환불 호출자 경로로 보존한다.
-- 전환 대상: PgClient·PG_CLIENT, requestPaymentCancel·inquirePaymentCancel, PgService 직접 주입. 구형 Gateway·클라이언트·토큰은 참조 전환 뒤 제거한다.
+- 전환 대상: PgClient·PG_CLIENT, requestPaymentCancel·inquirePaymentCancelResult, PgService 직접 주입. 구형 Gateway·클라이언트·토큰은 참조 전환 뒤 제거한다.
 
 ## T001 참조 파일 목록
 
@@ -421,7 +421,7 @@ PgService로 주입 대상이 변경된 뒤에도 남아 있던 pgGateway를 테
 - 점주·운영자는 같은 `POST /refund/:refundId/pg-check`를 사용한다. 재전송·재시도 전에 기존 `PaymentCancel.id`로 PG 상태를 조회한다. 최초 취소 요청에는 사전 조회를 추가하지 않았다.
 - `PaymentCancel.status=REQUESTED` 또는 `QUERY_FAILED`에서 확실한 `NOT_FOUND`가 확인되면 기존 ID·금액으로 재전송한다. 최종 `FAILED`가 확인되면 `FAILED/PG_REJECTED`로 기록하고 같은 실행에서는 새 요청을 생성하지 않는다.
 - `PaymentCancel.status=FAILED`이고 `PaymentCancel.failureCode`가 `SEND_FAILED`·`RETRY_EXHAUSTED`인 요청을 개별 조회해 성공이 확인되면 기존 요청에 실제 취소액·거래 ID·지급액·원장을 반영한다. `IN_PROGRESS`이면 기존 `PaymentCancel.status=REQUESTED`, `Refund.payoutStatus=PENDING`으로 복귀하고 다음 조회를 예약한다. 이전 내부 실패 경위는 거래 로그로 남기고 실패 필드를 해제하며, 새 요청이나 추가 전송은 만들지 않는다.
-- `FAILED/PG_REJECTED`의 성공·처리 중 조회는 기존 거절과의 결과 불일치로 기록한다. `Refund.actionCode=PG_RESULT_CONFLICT`, `Refund.reviewRequired=true`와 운영자 알림을 남기고 추가 지급을 차단한다.
+- `FAILED/PG_REJECTED`의 성공·처리 중 조회는 기존 거절과의 결과 불일치로 기록한다. `Refund.payoutIssueCode=PG_RESULT_CONFLICT`, `Refund.reviewRequired=true`와 운영자 알림을 남기고 추가 지급을 차단한다.
 - `FAILED/SEND_FAILED`·`FAILED/RETRY_EXHAUSTED`·`FAILED/PG_REJECTED`에서 확실한 `NOT_FOUND` 또는 최종 `FAILED`가 확인되면 이전 실패 상태·사유·횟수를 보존하고 같은 `Refund` 아래 새 `PaymentCancel`을 생성해 전송한다. 생성 시 `Refund.payoutStatus=PENDING`으로 변경한다. 조회 오류이면 전송하지 않고 기존 실패 상태를 유지한다.
 - `PaymentCancel.manualResendCount`는 개별 확인 후 같은 ID로 재전송을 시작할 때만 증가한다. 새 요청의 최초 전송에는 증가시키지 않는다. 자동 재전송 한도는 유지한다.
 - 전송 준비·결과 저장 시 작업 토큰·현재 상태·지급액·다른 지급 작업·별도 지급 예약을 재검사한다. 외부 PG 호출은 DB 트랜잭션 밖에서 수행한다.

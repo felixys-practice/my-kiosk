@@ -44,7 +44,7 @@ type Planned<T> = { kind: 'respond'; value: T } | { kind: 'interrupt' };
 
 export class RefundPgStub implements Pick<
   PgService,
-  'requestPaymentCancel' | 'inquirePaymentCancel'
+  'requestPaymentCancel' | 'inquirePaymentCancelResult'
 > {
   /** 받은 송신 호출 (호출 순서대로) */
   readonly sendCalls: PgCancelSendCall[] = [];
@@ -163,7 +163,7 @@ export class RefundPgStub implements Pick<
    * @returns 정해 둔 조회 결과
    * @throws PgStubInterruptedError 응답 전 중단이 계획돼 있을 때
    */
-  async inquirePaymentCancel(request: {
+  async inquirePaymentCancelResult(request: {
     paymentCancelId: string;
   }): Promise<PgCancelQueryResult> {
     // 호출을 기록한다

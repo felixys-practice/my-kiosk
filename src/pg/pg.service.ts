@@ -55,12 +55,12 @@ export class PgService {
   }
 
   /** PG 취소 조회의 제한 시간·예외·성공 정보를 검사한다. */
-  async inquirePaymentCancel(
+  async inquirePaymentCancelResult(
     request: PgPaymentCancelInquiry,
   ): Promise<PgCancelQueryResult> {
     try {
       const result = await this.withinPgTimeout((signal) =>
-        this.client.inquirePaymentCancel(request, signal),
+        this.client.inquirePaymentCancelResult(request, signal),
       );
       if (result === timedOut)
         return { result: 'QUERY_ERROR', reason: 'PG 조회 응답 시간 초과' };

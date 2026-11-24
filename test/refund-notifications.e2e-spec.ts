@@ -177,8 +177,8 @@ describe('환불 상태와 수신자별 알림 (E2E)', () => {
         paidAmount: accepted.amount - 1000,
         outstandingAmount: 1000,
         payoutStatus: 'ACTION_REQUIRED',
-        actionCode: 'AMOUNT_MISMATCH',
-        actionReason:
+        payoutIssueCode: 'AMOUNT_MISMATCH',
+        payoutIssueReason:
           '확정 금액과 실제 환불금 지급액이 달라 확인이 필요합니다.',
       });
     }

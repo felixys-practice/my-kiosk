@@ -9,7 +9,7 @@
 | `PgService` 메서드 | `PgClient` 메서드 | 기능 | 입력 | 결과 |
 | --- | --- | --- | --- | --- |
 | `requestPaymentCancel` | `requestPaymentCancel` | PG에 지정 금액의 결제 취소를 요청한다. 업무 상태·실제 지급액·원장 반영은 환불 서비스가 담당한다. | `{ paymentCancelId, amount }`. 클라이언트에는 `AbortSignal` 추가 | 기존 `PgCancelSendResult` |
-| `inquirePaymentCancel` | `inquirePaymentCancel` | 지정한 PG 결제 취소 요청의 결과를 조회한다. | `{ paymentCancelId }`. 클라이언트에는 `AbortSignal` 추가 | 기존 `PgCancelQueryResult` |
+| `inquirePaymentCancelResult` | `inquirePaymentCancelResult` | 지정한 PG 결제 취소 요청의 결과를 조회한다. | `{ paymentCancelId }`. 클라이언트에는 `AbortSignal` 추가 | 기존 `PgCancelQueryResult` |
 
 기존 `sendCancel`·`inquireCancel` 호출처와 테스트는 위 이름으로 변경한다. 승인 요청·승인 저장 완료 통지 메서드는 추가하지 않는다.
 

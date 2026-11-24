@@ -287,10 +287,10 @@ describe('환불 동시성 (E2E)', () => {
     const ready = new Promise<void>((resolve) => {
       inquiryReady = resolve;
     });
-    const originalInquire: RefundPgStub['inquirePaymentCancel'] =
-      pgStub.inquirePaymentCancel.bind(pgStub);
+    const originalInquire: RefundPgStub['inquirePaymentCancelResult'] =
+      pgStub.inquirePaymentCancelResult.bind(pgStub);
     const inquirySpy = vi
-      .spyOn(pgStub, 'inquirePaymentCancel')
+      .spyOn(pgStub, 'inquirePaymentCancelResult')
       .mockImplementation(async (input) => {
         const result = await originalInquire(input);
         inquiryReady();
@@ -350,11 +350,11 @@ describe('환불 동시성 (E2E)', () => {
     const ready = new Promise<void>((resolve) => {
       inquiryReady = resolve;
     });
-    const originalInquire: RefundPgStub['inquirePaymentCancel'] =
-      pgStub.inquirePaymentCancel.bind(pgStub);
+    const originalInquire: RefundPgStub['inquirePaymentCancelResult'] =
+      pgStub.inquirePaymentCancelResult.bind(pgStub);
     let inquiryCalls = 0;
     const inquirySpy = vi
-      .spyOn(pgStub, 'inquirePaymentCancel')
+      .spyOn(pgStub, 'inquirePaymentCancelResult')
       .mockImplementation(async (input) => {
         const result = await originalInquire(input);
         inquiryCalls += 1;
@@ -421,11 +421,11 @@ describe('환불 동시성 (E2E)', () => {
     const ready = new Promise<void>((resolve) => {
       inquiryReady = resolve;
     });
-    const originalInquire: RefundPgStub['inquirePaymentCancel'] =
-      pgStub.inquirePaymentCancel.bind(pgStub);
+    const originalInquire: RefundPgStub['inquirePaymentCancelResult'] =
+      pgStub.inquirePaymentCancelResult.bind(pgStub);
     let inquiryCalls = 0;
     const inquirySpy = vi
-      .spyOn(pgStub, 'inquirePaymentCancel')
+      .spyOn(pgStub, 'inquirePaymentCancelResult')
       .mockImplementation(async (input) => {
         const result = await originalInquire(input);
         inquiryCalls += 1;
@@ -492,10 +492,10 @@ describe('환불 동시성 (E2E)', () => {
       const ready = new Promise<void>((resolve) => {
         inquiryReady = resolve;
       });
-      const originalInquire: RefundPgStub['inquirePaymentCancel'] =
-        pgStub.inquirePaymentCancel.bind(pgStub);
+      const originalInquire: RefundPgStub['inquirePaymentCancelResult'] =
+        pgStub.inquirePaymentCancelResult.bind(pgStub);
       const inquirySpy = vi
-        .spyOn(pgStub, 'inquirePaymentCancel')
+        .spyOn(pgStub, 'inquirePaymentCancelResult')
         .mockImplementation(async (input) => {
           const result = await originalInquire(input);
           inquiryReady();
@@ -685,11 +685,11 @@ describe('환불 동시성 (E2E)', () => {
       const ready = new Promise<void>((resolve) => {
         inquiryReady = resolve;
       });
-      const originalInquire: RefundPgStub['inquirePaymentCancel'] =
-        pgStub.inquirePaymentCancel.bind(pgStub);
+      const originalInquire: RefundPgStub['inquirePaymentCancelResult'] =
+        pgStub.inquirePaymentCancelResult.bind(pgStub);
       let calls = 0;
       const inquirySpy = vi
-        .spyOn(pgStub, 'inquirePaymentCancel')
+        .spyOn(pgStub, 'inquirePaymentCancelResult')
         .mockImplementation(async (input) => {
           const result = await originalInquire(input);
           calls += 1;

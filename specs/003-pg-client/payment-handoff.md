@@ -64,7 +64,7 @@
 
 - 승인 요청: requestPaymentApproval
 - 취소 요청: requestPaymentCancel
-- 취소 결과 조회: inquirePaymentCancel
+- 취소 결과 조회: inquirePaymentCancelResult
 - 상태 저장: requestedPayment → markPaymentRequested 변경을 논의하고 문서에 반영했지만 코드는 변경하지 않았다.
 - notifyApprovalRequestStored의 Request는 저장한 “승인 요청”을 뜻하는 명사다. 메서드의 필요성은 승인 절차 결정 후 다시 판단한다.
 

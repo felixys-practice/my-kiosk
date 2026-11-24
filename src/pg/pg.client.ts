@@ -30,7 +30,7 @@ export interface PgClient {
   ): Promise<PgCancelSendResult>;
 
   /** 지정한 결제 취소 요청의 처리 결과를 조회한다.(PG서버에 요청) */
-  inquirePaymentCancel(
+  inquirePaymentCancelResult(
     request: PgPaymentCancelInquiry,
     signal: AbortSignal,
   ): Promise<PgCancelQueryResult>;

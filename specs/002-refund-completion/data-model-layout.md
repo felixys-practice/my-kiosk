@@ -90,7 +90,7 @@ Payment에 `approvedAmount Int?`를 추가한다. 기존 amount는 원래 요청
 | payoutMethod | PG / MANUAL | 지급 처리 경로를 제어하는 값. 별도 지급 예약 시 MANUAL로 변경하며, 예약이 RESERVED인 동안 PG 취소 재요청을 차단 |
 | reviewRequired | Boolean | PG 금액 불일치 검토가 남았는지 |
 | reviewedById / reviewedAt / reviewReason / reviewEvidenceReference | User FK? / DateTime? / String? / String? | 부족액 지급 확정 또는 초과액 검토의 실행자·시각·사유·근거 |
-| actionCode / actionReason | String? | 미지급·확인·불일치 등 조치 사유 |
+| payoutIssueCode / payoutIssueReason | String? | 미지급·확인·불일치 등 조치 사유 |
 
 ### 실행자·동의·처리 시각
 
@@ -181,7 +181,7 @@ Payment에 `approvedAmount Int?`를 추가한다. 기존 amount는 원래 요청
 
 - 조회 오류이면 실패 상태·이력을 보존하고 새 요청을 만들지 않는다.
 - FAILED/SEND_FAILED·FAILED/RETRY_EXHAUSTED의 성공 조회는 기존 요청에 실제 취소액·거래 ID·환불 지급액·원장을 반영한다. 처리 중 조회는 기존 PaymentCancel.status=REQUESTED·Refund.payoutStatus=PENDING으로 복귀하고 다음 조회를 예약한다. 이전 내부 실패 경위는 로그로 보존하고 실패 필드를 해제하며 새 요청·추가 전송은 만들지 않는다.
-- FAILED/PG_REJECTED의 성공·처리 중 조회는 기존 최종 거절과의 모순이므로 Refund.actionCode=PG_RESULT_CONFLICT·Refund.reviewRequired=true와 운영자 알림을 기록하고 추가 지급을 차단한다.
+- FAILED/PG_REJECTED의 성공·처리 중 조회는 기존 최종 거절과의 모순이므로 Refund.payoutIssueCode=PG_RESULT_CONFLICT·Refund.reviewRequired=true와 운영자 알림을 기록하고 추가 지급을 차단한다.
 - 미확정 요청의 조회에서 새로 확인한 거절은 실패·조치 필요만 기록한다.
 - 별도 지급 예약을 미지급 근거로 실패 종료해도 Refund.payoutMethod=MANUAL은 유지한다. pg-check는 이 환불을 처리하지 않으며 MANUAL → PG 전환 API·권한·처리 조건은 아직 미결이다.
 - 새 요청 최초 전송과 이후 자동 재전송을 구분하며 자동 작업에는 기존 미접수·한도 조건을 적용한다.
@@ -252,7 +252,7 @@ Payment에 `approvedAmount Int?`를 추가한다. 기존 amount는 원래 요청
 ### 재전송 한도 소진 처리
 
 - 한도를 소진한 전송의 PG 미접수가 확인되면 Refund 행 잠금을 획득한 트랜잭션에서 PaymentCancel.status=FAILED·failureCode=RETRY_EXHAUSTED·failedAt을 기록하고 nextInquiryAt·claimToken·claimUntil을 null로 정리한다.
-- Refund.payoutStatus=ACTION_REQUIRED·actionCode=RETRY_EXHAUSTED와 운영자 알림도 함께 저장한다.
+- Refund.payoutStatus=ACTION_REQUIRED·payoutIssueCode=RETRY_EXHAUSTED와 운영자 알림도 함께 저장한다.
 - FAILED는 모든 자동 PG 조회·재전송 선택에서 제외하고, ACTION_REQUIRED는 운영자 목록에서 계속 조회한다.
 - 별도 EXCLUDED 상태는 추가하지 않는다.
 
@@ -291,7 +291,7 @@ Payment에 `approvedAmount Int?`를 추가한다. 기존 amount는 원래 요청
 - 조회 중인 실패 시도의 유효한 claimToken도 기존 PG 취소 재요청·별도 환불금 지급 생성 경로가 검사해 경쟁 지급을 막는다.
 - 조회 후 취소 요청 기록을 새 PG 취소 요청 식별자로 추가하면 기존 조회 담당을 해제하고 새 식별자를 발급한 PG 취소 요청에 담당을 부여하는 작업을 같은 트랜잭션에서 처리한다.
 - 새 식별자를 발급한 PG 취소 요청은 활성 시도 고유 제약으로도 보호한다.
-- FAILED/PG_REJECTED 요청의 재조회가 성공·처리 중이면 기존 최종 거절과의 모순으로 Refund.actionCode=PG_RESULT_CONFLICT·Refund.reviewRequired=true를 기록하고 자동·개별 재전송·새 PG 취소 요청·별도 지급 생성을 모두 차단한다. FAILED/SEND_FAILED·FAILED/RETRY_EXHAUSTED의 성공·처리 중 조회는 위의 내부 실패 정정 절차를 따른다.
+- FAILED/PG_REJECTED 요청의 재조회가 성공·처리 중이면 기존 최종 거절과의 모순으로 Refund.payoutIssueCode=PG_RESULT_CONFLICT·Refund.reviewRequired=true를 기록하고 자동·개별 재전송·새 PG 취소 요청·별도 지급 생성을 모두 차단한다. FAILED/SEND_FAILED·FAILED/RETRY_EXHAUSTED의 성공·처리 중 조회는 위의 내부 실패 정정 절차를 따른다.
 - 일반 조회·콜백은 결과 미확정인 새 취소 요청이 만들어졌는지 다시 확인해 늦은 결과가 다른 환불금 지급을 시작하지 못하게 한다.
 
 ### 외부 호출과 결과 저장

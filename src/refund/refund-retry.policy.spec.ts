@@ -23,7 +23,7 @@ describe('evaluatePayoutRetry', () => {
       payoutStatus: RefundPayoutStatus.ACTION_REQUIRED,
       amount: refundAmount,
       paidAmount: 0,
-      actionCode: 'SEND_FAILED',
+      payoutIssueCode: 'SEND_FAILED',
       paymentCancels: [
         { status: PaymentCancelStatus.FAILED, claimUntil: null },
       ],
@@ -35,7 +35,7 @@ describe('evaluatePayoutRetry', () => {
   it('미확정 PG 취소 요청이 있으면 REFUND_PAYOUT_UNRESOLVED로 거절한다', () => {
     const state = stateWith({
       payoutStatus: RefundPayoutStatus.PENDING,
-      actionCode: null,
+      payoutIssueCode: null,
       paymentCancels: [
         { status: PaymentCancelStatus.FAILED, claimUntil: null },
         { status: PaymentCancelStatus.REQUESTED, claimUntil: null },
@@ -76,14 +76,14 @@ describe('evaluatePayoutRetry', () => {
 
   it('PG 결과 모순(PG_RESULT_CONFLICT)이 기록돼 있으면 REFUND_PAYOUT_UNRESOLVED로 거절한다', () => {
     expect(
-      evaluatePayoutRetry(stateWith({ actionCode: 'PG_RESULT_CONFLICT' }), now),
+      evaluatePayoutRetry(stateWith({ payoutIssueCode: 'PG_RESULT_CONFLICT' }), now),
     ).toEqual({ allowed: false, code: 'REFUND_PAYOUT_UNRESOLVED' });
   });
 
   it('실제 지급액이 있고 미지급액이 남으면 REFUND_PARTIAL_PAYOUT_REQUIRES_MANUAL로 거절한다', () => {
     expect(
       evaluatePayoutRetry(
-        stateWith({ paidAmount: 5000, actionCode: 'AMOUNT_MISMATCH' }),
+        stateWith({ paidAmount: 5000, payoutIssueCode: 'AMOUNT_MISMATCH' }),
         now,
       ),
     ).toEqual({
@@ -96,7 +96,7 @@ describe('evaluatePayoutRetry', () => {
     const paid = stateWith({
       payoutStatus: RefundPayoutStatus.PAID,
       paidAmount: refundAmount,
-      actionCode: null,
+      payoutIssueCode: null,
       paymentCancels: [
         { status: PaymentCancelStatus.SUCCEEDED, claimUntil: null },
       ],
@@ -118,7 +118,7 @@ describe('evaluatePayoutRetry', () => {
       overpaid: evaluatePayoutRetry(
         stateWith({
           paidAmount: refundAmount + 1,
-          actionCode: 'AMOUNT_MISMATCH',
+          payoutIssueCode: 'AMOUNT_MISMATCH',
         }),
         now,
       ),
@@ -126,7 +126,7 @@ describe('evaluatePayoutRetry', () => {
         stateWith({
           decisionStatus: RefundDecisionStatus.LEGACY_REJECTED,
           payoutStatus: RefundPayoutStatus.NOT_APPLICABLE,
-          actionCode: null,
+          payoutIssueCode: null,
         }),
         now,
       ),
@@ -142,7 +142,7 @@ describe('evaluatePayoutRetry', () => {
       evaluatePayoutRetry(
         stateWith({
           payoutStatus: RefundPayoutStatus.PENDING,
-          actionCode: null,
+          payoutIssueCode: null,
         }),
         now,
       ),

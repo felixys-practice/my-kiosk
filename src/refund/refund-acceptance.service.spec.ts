@@ -40,7 +40,7 @@ describe('RefundAcceptanceService', () => {
   let locking: Mocked<Pick<RefundLockingRepository, 'lockForAcceptance'>>;
   let seatAssignment: Mocked<Pick<SeatAssignmentService, 'releaseByTicket'>>;
   let pgServiceMock: Mocked<
-    Pick<PgService, 'requestPaymentCancel' | 'inquirePaymentCancel'>
+    Pick<PgService, 'requestPaymentCancel' | 'inquirePaymentCancelResult'>
   >;
   let service: RefundAcceptanceService;
   /** 전송 결과 반영 대역(전송 결과를 저장하고 지급 처리 중 상태를 돌려준다) */
@@ -51,7 +51,7 @@ describe('RefundAcceptanceService', () => {
     }),
     recordSendResult: vi.fn().mockResolvedValue({
       payoutStatus: RefundPayoutStatus.PENDING,
-      actionCode: null,
+      payoutIssueCode: null,
     }),
   } as unknown as RefundDispatchService;
   /** 커밋·PG 호출 순서 기록 */
@@ -74,7 +74,7 @@ describe('RefundAcceptanceService', () => {
         usageSessionIds: [],
         seatAssignmentIds: [],
       },
-      candidate: {
+      customerRefundCheckInfo: {
         ownerId: customer.userId,
         paymentStatus: PaymentStatus.SUCCESS,
         paidAmount: 10000,
@@ -105,7 +105,7 @@ describe('RefundAcceptanceService', () => {
     seatAssignment = { releaseByTicket: vi.fn().mockResolvedValue(null) };
     pgServiceMock = {
       requestPaymentCancel: vi.fn().mockResolvedValue({ result: 'ACCEPTED' }),
-      inquirePaymentCancel: vi.fn(),
+      inquirePaymentCancelResult: vi.fn(),
     };
     // 멱등 처리 대역: 처리를 트랜잭션 안에서 실행하고, 끝나면 커밋으로 기록한다
     events = [];
@@ -160,7 +160,7 @@ describe('RefundAcceptanceService', () => {
   describe('판정 거절은 계약 코드의 오류로 거절되고 아무것도 저장하지 않는다', () => {
     it('다른 고객의 이용권은 TicketNotFoundError(TICKET_NOT_FOUND)다', async () => {
       const target = eligibleTarget();
-      target.candidate.ownerId = 'other-customer';
+      target.customerRefundCheckInfo.ownerId = 'other-customer';
       repository.findCustomerRefundTarget.mockResolvedValue(target);
 
       await expect(
@@ -176,13 +176,13 @@ describe('RefundAcceptanceService', () => {
       [
         'PAYMENT_NOT_COMPLETED',
         (t: CustomerRefundTarget) => {
-          t.candidate.paymentStatus = PaymentStatus.FAILED;
+          t.customerRefundCheckInfo.paymentStatus = PaymentStatus.FAILED;
         },
       ],
       [
         'ALREADY_REFUNDED',
         (t: CustomerRefundTarget) => {
-          t.candidate.existingRefunds = [
+          t.customerRefundCheckInfo.existingRefunds = [
             {
               decisionStatus: RefundDecisionStatus.ACCEPTED,
               payoutStatus: RefundPayoutStatus.PAID,
@@ -193,7 +193,7 @@ describe('RefundAcceptanceService', () => {
       [
         'REFUND_IN_PROGRESS',
         (t: CustomerRefundTarget) => {
-          t.candidate.existingRefunds = [
+          t.customerRefundCheckInfo.existingRefunds = [
             {
               decisionStatus: RefundDecisionStatus.ACCEPTED,
               payoutStatus: RefundPayoutStatus.PENDING,
@@ -204,13 +204,15 @@ describe('RefundAcceptanceService', () => {
       [
         'USED_TICKET',
         (t: CustomerRefundTarget) => {
-          t.candidate.ticket.inUse = true;
+          t.customerRefundCheckInfo.ticket.inUse = true;
         },
       ],
       [
         'EXPIRED_TICKET',
         (t: CustomerRefundTarget) => {
-          t.candidate.ticket.activationDeadline = new Date(Date.now() - 1000);
+          t.customerRefundCheckInfo.ticket.activationDeadline = new Date(
+            Date.now() - 1000,
+          );
         },
       ],
     ])(
@@ -341,7 +343,7 @@ describe('RefundAcceptanceService', () => {
 
   it('0원 고객 환불 응답은 200과 지급 완료(PAID)다', async () => {
     const zeroTarget = eligibleTarget();
-    zeroTarget.candidate.paidAmount = 0;
+    zeroTarget.customerRefundCheckInfo.paidAmount = 0;
     repository.findCustomerRefundTarget.mockResolvedValue(zeroTarget);
     repository.createAcceptedRefund.mockResolvedValue({
       refundId: 'refund-1',

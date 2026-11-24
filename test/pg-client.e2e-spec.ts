@@ -78,13 +78,13 @@ describe('실제 모의 PG를 연결한 환불 (E2E)', () => {
       cancelledAmount: issued.amount,
     };
     expect(
-      await client.inquirePaymentCancel(
+      await client.inquirePaymentCancelResult(
         { paymentCancelId },
         new AbortController().signal,
       ),
     ).toEqual(expected);
     expect(
-      await ctx.app.get(PgService).inquirePaymentCancel({ paymentCancelId }),
+      await ctx.app.get(PgService).inquirePaymentCancelResult({ paymentCancelId }),
     ).toEqual(expected);
     await signedCallback(ctx.server, '/refund/callback', {
       success: true,
@@ -127,7 +127,7 @@ describe('실제 모의 PG를 연결한 환불 (E2E)', () => {
       });
       const client = second.app.get<SimulatedPgClient>(PG_CLIENT);
       expect(
-        await client.inquirePaymentCancel(
+        await client.inquirePaymentCancelResult(
           { paymentCancelId },
           new AbortController().signal,
         ),
@@ -166,7 +166,7 @@ describe('실제 모의 PG를 연결한 환불 (E2E)', () => {
       expect(
         await first.app
           .get<SimulatedPgClient>(PG_CLIENT)
-          .inquirePaymentCancel(
+          .inquirePaymentCancelResult(
             { paymentCancelId: before.id },
             new AbortController().signal,
           ),
@@ -176,7 +176,7 @@ describe('실제 모의 PG를 연결한 환불 (E2E)', () => {
       const client = second.app.get<SimulatedPgClient>(PG_CLIENT);
       const send = vi.spyOn(client, 'requestPaymentCancel');
       expect(
-        await client.inquirePaymentCancel(
+        await client.inquirePaymentCancelResult(
           { paymentCancelId: 'unrecorded-id' },
           new AbortController().signal,
         ),

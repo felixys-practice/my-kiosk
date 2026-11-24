@@ -97,7 +97,7 @@ describe('미지급 환불금 재처리 (E2E)', () => {
       });
       await ctx.prisma.refund.update({
         where: { id: refundId },
-        data: { actionCode: failureCode },
+        data: { payoutIssueCode: failureCode },
       });
     }
     return { refundId, ticketId: issued.ticketId };
@@ -345,7 +345,7 @@ describe('미지급 환불금 재처리 (E2E)', () => {
       },
       inProgress: {
         attempts: byId(inProgress.refundId).paymentCancels.length,
-        actionCode: byId(inProgress.refundId).actionCode,
+        payoutIssueCode: byId(inProgress.refundId).payoutIssueCode,
         operatorNotified: byId(inProgress.refundId).notifications.some(
           (n) =>
             n.audience === RefundNotificationAudience.OPERATOR &&
@@ -370,7 +370,7 @@ describe('미지급 환불금 재처리 (E2E)', () => {
       },
       inProgress: {
         attempts: 1,
-        actionCode: null,
+        payoutIssueCode: null,
         operatorNotified: false,
       },
       sends: 3,
@@ -587,7 +587,7 @@ describe('미지급 환불금 재처리 (E2E)', () => {
       });
       await ctx.prisma.refund.update({
         where: { id: refundId },
-        data: { payoutStatus: RefundPayoutStatus.PENDING, actionCode: null },
+        data: { payoutStatus: RefundPayoutStatus.PENDING, payoutIssueCode: null },
       });
     }
     pgStub.reset();

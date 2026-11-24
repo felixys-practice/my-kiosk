@@ -55,7 +55,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
   /** 환불 PG 포트 대역(전송·조회 응답을 테스트마다 정한다) */
   const pgServiceMock = {
     requestPaymentCancel: vi.fn(),
-    inquirePaymentCancel: vi.fn(),
+    inquirePaymentCancelResult: vi.fn(),
   };
   let customerId: string;
   /** PG 재시도 실행자(MANAGER, PaymentCancel.requestedById 외래 키 대상) */
@@ -204,7 +204,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
   beforeEach(() => {
     // 테스트마다 PG 응답과 호출 기록을 비운다
     pgServiceMock.requestPaymentCancel.mockReset();
-    pgServiceMock.inquirePaymentCancel.mockReset();
+    pgServiceMock.inquirePaymentCancelResult.mockReset();
   });
 
   afterAll(async () => {
@@ -306,14 +306,14 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     expect({
       payoutStatus: refund.payoutStatus,
       reviewRequired: refund.reviewRequired,
-      actionCode: refund.actionCode,
+      payoutIssueCode: refund.payoutIssueCode,
       amount: refund.amount,
       paidAmount: refund.paidAmount,
       paidAt: refund.paidAt,
     }).toEqual({
       payoutStatus: RefundPayoutStatus.ACTION_REQUIRED,
       reviewRequired: true,
-      actionCode: 'AMOUNT_MISMATCH',
+      payoutIssueCode: 'AMOUNT_MISMATCH',
       amount: refundAmount,
       paidAmount: refundAmount - 3000,
       paidAt: null,
@@ -356,7 +356,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     });
     expect({
       payoutStatus: refund.payoutStatus,
-      actionCode: refund.actionCode,
+      payoutIssueCode: refund.payoutIssueCode,
       attempt: {
         status: refund.paymentCancels[0].status,
         failureCode: refund.paymentCancels[0].failureCode,
@@ -366,7 +366,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       ledgers: refund.ledgers.length,
     }).toEqual({
       payoutStatus: RefundPayoutStatus.ACTION_REQUIRED,
-      actionCode: 'PG_REJECTED',
+      payoutIssueCode: 'PG_REJECTED',
       attempt: {
         status: PaymentCancelStatus.FAILED,
         failureCode: PaymentCancelFailureCode.PG_REJECTED,
@@ -425,7 +425,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       paidAmount: refund.paidAmount,
       ledgers: refund.ledgers.length,
       reviewRequired: refund.reviewRequired,
-      actionCode: refund.actionCode,
+      payoutIssueCode: refund.payoutIssueCode,
       // 거절 반영 때의 알림(U316)과 구분해 운영자 모순 알림만 확인한다
       conflictNotifications: refund.notifications
         .filter(
@@ -439,7 +439,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       paidAmount: 0,
       ledgers: 0,
       reviewRequired: true,
-      actionCode: 'PG_RESULT_CONFLICT',
+      payoutIssueCode: 'PG_RESULT_CONFLICT',
       conflictNotifications: [
         {
           kind: 'PG_RESULT_CONFLICT',
@@ -588,7 +588,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       actualAmount: refund.paymentCancels[0].actualAmount,
       paidAmount: refund.paidAmount,
       ledgerAmounts: refund.ledgers.map((l) => l.amount),
-      actionCode: refund.actionCode,
+      payoutIssueCode: refund.payoutIssueCode,
       conflictNotifications: refund.notifications.filter(
         (n) =>
           n.kind === 'PG_RESULT_CONFLICT' &&
@@ -598,7 +598,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       actualAmount: refundAmount,
       paidAmount: refundAmount,
       ledgerAmounts: [-refundAmount],
-      actionCode: 'PG_RESULT_CONFLICT',
+      payoutIssueCode: 'PG_RESULT_CONFLICT',
       conflictNotifications: 1,
     });
   });
@@ -615,13 +615,13 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     });
     expect({
       ledgers: refund.ledgers.length,
-      actionCode: refund.actionCode,
+      payoutIssueCode: refund.payoutIssueCode,
       conflictNotifications: refund.notifications.filter(
         (n) => n.kind === 'PG_RESULT_CONFLICT',
       ).length,
     }).toEqual({
       ledgers: 1,
-      actionCode: 'PG_RESULT_CONFLICT',
+      payoutIssueCode: 'PG_RESULT_CONFLICT',
       conflictNotifications: 1,
     });
   });
@@ -644,7 +644,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       payoutStatus: refund.payoutStatus,
       paidAt: refund.paidAt,
       reviewRequired: refund.reviewRequired,
-      actionCode: refund.actionCode,
+      payoutIssueCode: refund.payoutIssueCode,
       attemptStatus: refund.paymentCancels[0].status,
       paidAmount: refund.paidAmount,
       ledgers: refund.ledgers.length,
@@ -652,7 +652,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       payoutStatus: RefundPayoutStatus.ACTION_REQUIRED,
       paidAt: null,
       reviewRequired: true,
-      actionCode: 'PG_RESULT_CONFLICT',
+      payoutIssueCode: 'PG_RESULT_CONFLICT',
       attemptStatus: PaymentCancelStatus.SUCCEEDED,
       paidAmount: refundAmount,
       ledgers: 1,
@@ -663,7 +663,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     const pending = await createPendingRefund();
     await prisma.refund.update({
       where: { id: pending.refundId },
-      data: { reviewRequired: true, actionCode: 'PG_RESULT_CONFLICT' },
+      data: { reviewRequired: true, payoutIssueCode: 'PG_RESULT_CONFLICT' },
     });
 
     await succeed(pending.paymentCancelId, refundAmount);
@@ -1120,7 +1120,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       failureCode: refund.paymentCancels[0].failureCode,
       nextInquiryAt: refund.paymentCancels[0].nextInquiryAt,
       payoutStatus: refund.payoutStatus,
-      actionCode: refund.actionCode,
+      payoutIssueCode: refund.payoutIssueCode,
       operatorNotified: refund.notifications.some(
         (n) =>
           n.audience === RefundNotificationAudience.OPERATOR &&
@@ -1131,7 +1131,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       failureCode: PaymentCancelFailureCode.SEND_FAILED,
       nextInquiryAt: null,
       payoutStatus: RefundPayoutStatus.ACTION_REQUIRED,
-      actionCode: 'SEND_FAILED',
+      payoutIssueCode: 'SEND_FAILED',
       operatorNotified: true,
     });
   });
@@ -1211,7 +1211,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
   it('PG가 미접수를 확실히 확인했고 자동 재전송 횟수가 한도보다 1 적으면 같은 ID·금액으로 다시 보내고 횟수가 1 늘어난다', async () => {
     const awaiting = await createAwaitingInquiry(2);
-    pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
       result: 'NOT_FOUND',
       authoritative: true,
     });
@@ -1241,7 +1241,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
   it('자동 재전송 횟수가 한도와 같고 PG가 미접수를 확인하면 시도 실패(RETRY_EXHAUSTED)·조치 필요·운영자 알림을 함께 기록한다', async () => {
     const awaiting = await createAwaitingInquiry(3);
-    pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
       result: 'NOT_FOUND',
       authoritative: true,
     });
@@ -1261,7 +1261,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       nextInquiryAt: refund.paymentCancels[0].nextInquiryAt,
       claimToken: refund.paymentCancels[0].claimToken,
       payoutStatus: refund.payoutStatus,
-      actionCode: refund.actionCode,
+      payoutIssueCode: refund.payoutIssueCode,
       operatorNotified: refund.notifications.some(
         (n) =>
           n.audience === RefundNotificationAudience.OPERATOR &&
@@ -1274,14 +1274,14 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       nextInquiryAt: null,
       claimToken: null,
       payoutStatus: RefundPayoutStatus.ACTION_REQUIRED,
-      actionCode: 'RETRY_EXHAUSTED',
+      payoutIssueCode: 'RETRY_EXHAUSTED',
       operatorNotified: true,
     });
   });
 
   it('자동 재전송 한도를 소진한 뒤 PG가 처리 중이면 실패로 끝내지 않고 정상 간격(15초) 뒤 다시 조회를 예약한다', async () => {
     const awaiting = await createAwaitingInquiry(3);
-    pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
       result: 'IN_PROGRESS',
     });
 
@@ -1305,7 +1305,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
   it('자동 재전송 한도를 소진한 뒤 조회 오류이면 실패로 끝내지 않고 다시 조회를 예약한다', async () => {
     const awaiting = await createAwaitingInquiry(3);
-    pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
       result: 'QUERY_ERROR',
       reason: 'PG 조회 시간 초과',
     });
@@ -1346,7 +1346,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       where: { id: awaiting.paymentCancelId },
       data: { inquiryFailureCount: failures },
     });
-    pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce(result);
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce(result);
     await app
       .get(RefundRecoveryService)
       .inquireAttempt(awaiting.paymentCancelId, awaiting.dueAt);
@@ -1411,18 +1411,18 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
   it('응답 없는 전송 59초 시점의 정기 탐색은 조회하지 않고 60초 시점에는 조회한다', async () => {
     const sentAt = new Date('1999-03-01T00:00:00Z');
     const awaiting = await createAwaitingInquiry(0, sentAt);
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'IN_PROGRESS',
     });
     const recovery = app.get(RefundRecoveryService);
 
     await recovery.sweep(new Date(sentAt.getTime() + 59_000));
-    const callsAt59 = pgServiceMock.inquirePaymentCancel.mock.calls.length;
+    const callsAt59 = pgServiceMock.inquirePaymentCancelResult.mock.calls.length;
     await recovery.sweep(new Date(sentAt.getTime() + 60_000));
 
     expect({
       callsAt59,
-      calledAt60: pgServiceMock.inquirePaymentCancel.mock.calls,
+      calledAt60: pgServiceMock.inquirePaymentCancelResult.mock.calls,
     }).toEqual({
       callsAt59: 0,
       calledAt60: [[{ paymentCancelId: awaiting.paymentCancelId }]],
@@ -1442,7 +1442,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     await app.get(RefundRecoveryService).sweep(awaiting.dueAt);
 
     expect({
-      inquiries: pgServiceMock.inquirePaymentCancel.mock.calls.length,
+      inquiries: pgServiceMock.inquirePaymentCancelResult.mock.calls.length,
       sends: pgServiceMock.requestPaymentCancel.mock.calls.length,
     }).toEqual({ inquiries: 0, sends: 0 });
   });
@@ -1470,13 +1470,13 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         reason: '계좌 이체로 지급 예정',
       },
     });
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'IN_PROGRESS',
     });
 
     await app.get(RefundRecoveryService).sweep(awaiting.dueAt);
 
-    expect(pgServiceMock.inquirePaymentCancel.mock.calls.length).toBe(0);
+    expect(pgServiceMock.inquirePaymentCancelResult.mock.calls.length).toBe(0);
   });
 
   it('커밋 뒤 전송 전에 중단된 PG 취소 요청은 담당 기한이 지나면 다시 보내지 않고 조회부터 한다', async () => {
@@ -1493,7 +1493,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         nextInquiryAt: null,
       },
     });
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'IN_PROGRESS',
     });
 
@@ -1502,7 +1502,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       .sweep(new Date(committedAt.getTime() + 31_000));
 
     expect({
-      inquiries: pgServiceMock.inquirePaymentCancel.mock.calls,
+      inquiries: pgServiceMock.inquirePaymentCancelResult.mock.calls,
       sends: pgServiceMock.requestPaymentCancel.mock.calls.length,
     }).toEqual({
       inquiries: [[{ paymentCancelId: pending.paymentCancelId }]],
@@ -1517,16 +1517,16 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       data: {
         payoutStatus: RefundPayoutStatus.ACTION_REQUIRED,
         reviewRequired: true,
-        actionCode: 'PG_RESULT_CONFLICT',
+        payoutIssueCode: 'PG_RESULT_CONFLICT',
       },
     });
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'IN_PROGRESS',
     });
 
     await app.get(RefundRecoveryService).sweep(awaiting.dueAt);
 
-    expect(pgServiceMock.inquirePaymentCancel.mock.calls.length).toBe(0);
+    expect(pgServiceMock.inquirePaymentCancelResult.mock.calls.length).toBe(0);
   });
 
   /** 장애 복구 확인 테스트용 기준 연도(테스트마다 앞 테스트보다 이른 시각) */
@@ -1565,7 +1565,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     const year = recoveryYear--;
     const oldest = await createQueryFailed(new Date(Date.UTC(year, 0, 1)));
     await createQueryFailed(new Date(Date.UTC(year, 0, 2)));
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'QUERY_ERROR',
       reason: 'PG 장애 지속',
     });
@@ -1574,12 +1574,12 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
     await recovery.recoverQueryFailed(now);
     const firstProbe: unknown[] =
-      pgServiceMock.inquirePaymentCancel.mock.calls.slice();
+      pgServiceMock.inquirePaymentCancelResult.mock.calls.slice();
     await recovery.recoverQueryFailed(new Date(now.getTime() + 899_000));
 
     expect({
       firstProbe,
-      totalCalls: pgServiceMock.inquirePaymentCancel.mock.calls.length,
+      totalCalls: pgServiceMock.inquirePaymentCancelResult.mock.calls.length,
     }).toEqual({
       firstProbe: [[{ paymentCancelId: oldest.paymentCancelId }]],
       totalCalls: 1,
@@ -1589,7 +1589,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
   it('결과 확인 실패 건이 PG 처리 중 응답을 받으면 일반 조회 일정(REQUESTED)으로 돌아간다', async () => {
     const queryFailedAt = new Date(Date.UTC(recoveryYear--, 0, 1));
     const failed = await createQueryFailed(queryFailedAt);
-    pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
       result: 'IN_PROGRESS',
     });
     const now = new Date(queryFailedAt.getTime() + 86_400_000);
@@ -1620,7 +1620,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     const oldest = await createQueryFailed(new Date(Date.UTC(year, 0, 1)));
     const second = await createQueryFailed(new Date(Date.UTC(year, 0, 2)));
     const third = await createQueryFailed(new Date(Date.UTC(year, 0, 3)));
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'IN_PROGRESS',
     });
     const recovery = app.get(RefundRecoveryService);
@@ -1632,7 +1632,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
     expect({
       mode: control.mode,
-      inquired: pgServiceMock.inquirePaymentCancel.mock.calls.map(
+      inquired: pgServiceMock.inquirePaymentCancelResult.mock.calls.map(
         ([request]: [{ paymentCancelId: string }]) => request.paymentCancelId,
       ),
     }).toEqual({
@@ -1655,7 +1655,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       where: { id: 'PG_RESULT_RECOVERY' },
       data: { mode: 'BATCH', batchCutoffAt: now, nextProbeAt: null },
     });
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'QUERY_ERROR',
       reason: 'PG 장애 재발',
     });
@@ -1664,8 +1664,8 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
     const control = await prisma.refundRecoveryControl.findFirstOrThrow();
     expect({
-      inquired: pgServiceMock.inquirePaymentCancel.mock.calls.length,
-      firstInquired: pgServiceMock.inquirePaymentCancel.mock
+      inquired: pgServiceMock.inquirePaymentCancelResult.mock.calls.length,
+      firstInquired: pgServiceMock.inquirePaymentCancelResult.mock
         .calls[0] as unknown,
       mode: control.mode,
       nextProbeAt: control.nextProbeAt?.getTime(),
@@ -1757,7 +1757,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     const year = recoveryYear--;
     await createQueryFailed(new Date(Date.UTC(year, 0, 1)));
     const now = new Date(Date.UTC(year, 1, 1));
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'QUERY_ERROR',
       reason: 'PG 장애 지속',
     });
@@ -1772,14 +1772,14 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
     await recovery.recoverQueryFailed(now);
     const whileOtherRunning =
-      pgServiceMock.inquirePaymentCancel.mock.calls.length;
+      pgServiceMock.inquirePaymentCancelResult.mock.calls.length;
     // 다른 작업자의 처리 기한이 지난 뒤에는 직접 맡아 실행한다
     await recovery.recoverQueryFailed(new Date(now.getTime() + 31_000));
 
     const control = await prisma.refundRecoveryControl.findFirstOrThrow();
     expect({
       whileOtherRunning,
-      afterExpiry: pgServiceMock.inquirePaymentCancel.mock.calls.length,
+      afterExpiry: pgServiceMock.inquirePaymentCancelResult.mock.calls.length,
       claimToken: control.claimToken,
       claimUntil: control.claimUntil,
     }).toEqual({
@@ -1815,7 +1815,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
   it('최근 조회 후 15초가 지났으면 자동 조회 예정 시각 전이라도 그 시도 한 건을 즉시 조회한다', async () => {
     const target = await createInquiredBefore(15);
-    pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
       result: 'IN_PROGRESS',
     });
 
@@ -1826,7 +1826,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     expect({
       checkStatus: result.checkStatus,
       inquiryResult: result.inquiryResult,
-      inquired: pgServiceMock.inquirePaymentCancel.mock.calls,
+      inquired: pgServiceMock.inquirePaymentCancelResult.mock.calls,
     }).toEqual({
       checkStatus: 'CHECKED',
       inquiryResult: 'IN_PROGRESS',
@@ -1836,7 +1836,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
   it('최근 조회 후 14초에 개별 확인하면 RECENT_RESULT와 최근 조회 시각을 받고 PG는 호출되지 않는다', async () => {
     const target = await createInquiredBefore(14);
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'IN_PROGRESS',
     });
 
@@ -1847,7 +1847,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     expect({
       checkStatus: result.checkStatus,
       lastInquiryAt: result.lastInquiryAt,
-      inquired: pgServiceMock.inquirePaymentCancel.mock.calls.length,
+      inquired: pgServiceMock.inquirePaymentCancelResult.mock.calls.length,
     }).toEqual({
       checkStatus: 'RECENT_RESULT',
       lastInquiryAt: new Date(target.now.getTime() - 14_000).toISOString(),
@@ -1864,7 +1864,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         claimUntil: new Date(target.now.getTime() + 20_000),
       },
     });
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'IN_PROGRESS',
     });
 
@@ -1874,7 +1874,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
     expect({
       checkStatus: result.checkStatus,
-      inquired: pgServiceMock.inquirePaymentCancel.mock.calls.length,
+      inquired: pgServiceMock.inquirePaymentCancelResult.mock.calls.length,
     }).toEqual({ checkStatus: 'ALREADY_RUNNING', inquired: 0 });
   });
 
@@ -1884,7 +1884,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       where: { id: target.paymentCancelId },
       data: { resendCount: 3 },
     });
-    pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
       result: 'NOT_FOUND',
       authoritative: true,
     });
@@ -1917,7 +1917,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       where: { id: target.paymentCancelId },
       data: { resendCount: 2 },
     });
-    pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
       result: 'NOT_FOUND',
       authoritative: true,
     });
@@ -1946,7 +1946,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     '개별 확인 조회가 %s이면 다시 보내지 않고 지급을 확정하지 않는다',
     async (_label, inquiry) => {
       const target = await createInquiredBefore(60);
-      pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce(inquiry);
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce(inquiry);
 
       const result = await app
         .get(RefundPgCheckService)
@@ -1969,7 +1969,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
   it('미확정 요청의 개별 확인에서 새로 확인한 거절은 실패·조치 필요만 기록하고 새 PG 취소 요청을 만들지 않는다', async () => {
     const target = await createInquiredBefore(60);
-    pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
       result: 'FAILED',
       reason: '취소 가능 기간 경과',
     });
@@ -2001,7 +2001,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       where: { id: other.paymentCancelId },
     });
     const controlBefore = await prisma.refundRecoveryControl.findFirstOrThrow();
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'IN_PROGRESS',
     });
 
@@ -2014,7 +2014,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     });
     const controlAfter = await prisma.refundRecoveryControl.findFirstOrThrow();
     expect({
-      inquired: pgServiceMock.inquirePaymentCancel.mock.calls,
+      inquired: pgServiceMock.inquirePaymentCancelResult.mock.calls,
       other: otherAfter.updatedAt,
       control: controlAfter.updatedAt,
     }).toEqual({
@@ -2053,7 +2053,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
           },
         });
       }
-      pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
         result: 'IN_PROGRESS',
       });
 
@@ -2063,7 +2063,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
       expect({
         checkStatus: result.checkStatus,
-        inquired: pgServiceMock.inquirePaymentCancel.mock.calls.length,
+        inquired: pgServiceMock.inquirePaymentCancelResult.mock.calls.length,
       }).toEqual({ checkStatus: 'NO_PENDING_ATTEMPT', inquired: 0 });
     },
   );
@@ -2075,10 +2075,10 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       data: {
         payoutStatus: RefundPayoutStatus.ACTION_REQUIRED,
         reviewRequired: true,
-        actionCode: 'PG_RESULT_CONFLICT',
+        payoutIssueCode: 'PG_RESULT_CONFLICT',
       },
     });
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'NOT_FOUND',
       authoritative: true,
     });
@@ -2089,7 +2089,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
     expect({
       checkStatus: result.checkStatus,
-      inquired: pgServiceMock.inquirePaymentCancel.mock.calls.length,
+      inquired: pgServiceMock.inquirePaymentCancelResult.mock.calls.length,
       sent: pgServiceMock.requestPaymentCancel.mock.calls.length,
     }).toEqual({ checkStatus: 'NO_PENDING_ATTEMPT', inquired: 0, sent: 0 });
   });
@@ -2101,7 +2101,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       where: { id: failed.paymentCancelId },
       data: { lastInquiryError: 'PG 장애' },
     });
-    pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
       result: 'NOT_FOUND',
       authoritative: true,
     });
@@ -2134,7 +2134,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
   it('개별 확인은 잠금 안에서 최근 조회 간격을 다시 확인해, 먼저 읽은 기록이 오래됐어도 PG를 다시 부르지 않는다', async () => {
     const target = await createInquiredBefore(60);
-    pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
       result: 'IN_PROGRESS',
     });
     const pgCheck = app.get(RefundPgCheckService);
@@ -2156,7 +2156,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
     expect({
       checkStatus: second.checkStatus,
-      inquiries: pgServiceMock.inquirePaymentCancel.mock.calls.length,
+      inquiries: pgServiceMock.inquirePaymentCancelResult.mock.calls.length,
     }).toEqual({ checkStatus: 'RECENT_RESULT', inquiries: 1 });
   });
 
@@ -2202,7 +2202,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     });
     await work.releaseRecoveryControl('setup');
     // 앞 건의 PG 조회가 1.1초 걸린다
-    pgServiceMock.inquirePaymentCancel
+    pgServiceMock.inquirePaymentCancelResult
       .mockImplementationOnce(
         () =>
           new Promise((resolve) =>
@@ -2223,7 +2223,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
   it('개별 확인 재전송은 실행자·시각·개별 확인 재전송임을 거래 로그에 남긴다', async () => {
     const target = await createInquiredBefore(60);
-    pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+    pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
       result: 'NOT_FOUND',
       authoritative: true,
     });
@@ -2259,7 +2259,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     await createAwaitingInquiry(0, base);
     const later = await createAwaitingInquiry(0, new Date(base.getTime() + 1));
     // 앞 건의 PG 조회가 1.1초 걸린다
-    pgServiceMock.inquirePaymentCancel
+    pgServiceMock.inquirePaymentCancelResult
       .mockImplementationOnce(
         () =>
           new Promise((resolve) =>
@@ -2302,7 +2302,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       where: { id: pending.refundId },
       data: {
         payoutStatus: RefundPayoutStatus.ACTION_REQUIRED,
-        actionCode: failureCode,
+        payoutIssueCode: failureCode,
       },
     });
     return pending;
@@ -2315,7 +2315,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
 
     it('확정 실패·지급액 0원이면 같은 금액의 새 PG 취소 요청을 만들어 보내고 이전 실패 기록·이용 종료는 그대로 둔다', async () => {
       const failed = await createFailedRefund();
-      pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
         result: 'NOT_FOUND',
         authoritative: true,
       });
@@ -2351,12 +2351,12 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
           requestedById: attempt.requestedById,
           retryReason: attempt.retryReason,
         })),
-        inquired: pgServiceMock.inquirePaymentCancel.mock.calls,
+        inquired: pgServiceMock.inquirePaymentCancelResult.mock.calls,
         sent: pgServiceMock.requestPaymentCancel.mock.calls,
         refund: {
           payoutStatus: refund.payoutStatus,
           payoutMethod: refund.payoutMethod,
-          actionCode: refund.actionCode,
+          payoutIssueCode: refund.payoutIssueCode,
         },
         ticket: ticket.status,
       }).toEqual({
@@ -2388,7 +2388,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         refund: {
           payoutStatus: RefundPayoutStatus.PENDING,
           payoutMethod: RefundPayoutMethod.PG,
-          actionCode: null,
+          payoutIssueCode: null,
         },
         ticket: TicketStatus.REVOKED,
       });
@@ -2412,7 +2412,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
           data: { refundId: failed.refundId, orderItemId: null },
         });
       });
-      pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
         result: 'NOT_FOUND',
         authoritative: true,
       });
@@ -2441,7 +2441,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         PaymentCancelFailureCode.RETRY_EXHAUSTED,
         5,
       );
-      pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
         result: 'NOT_FOUND',
         authoritative: true,
       });
@@ -2481,7 +2481,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       inquiry: unknown,
     ) {
       const failed = await createFailedRefund(failureCode);
-      pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce(inquiry);
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce(inquiry);
       pgServiceMock.requestPaymentCancel.mockResolvedValueOnce({
         result: 'ACCEPTED',
       });
@@ -2500,7 +2500,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
           resendResult: result.resendResult,
           attempts: attempts.map((attempt) => attempt.status),
           previousFailure: attempts[0].failureCode,
-          inquiries: pgServiceMock.inquirePaymentCancel.mock.calls.length,
+          inquiries: pgServiceMock.inquirePaymentCancelResult.mock.calls.length,
           sends: pgServiceMock.requestPaymentCancel.mock.calls.length,
         },
       };
@@ -2511,7 +2511,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         PaymentCancelFailureCode.SEND_FAILED,
       );
       const pgTransactionId = `pg-cancel-${randomUUID()}`;
-      pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
         result: 'SUCCEEDED',
         paymentCancelId: failed.paymentCancelId,
         pgTransactionId,
@@ -2535,7 +2535,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         inquiryResult: 'SUCCEEDED',
         resendResult: null,
       });
-      expect(pgServiceMock.inquirePaymentCancel.mock.calls).toEqual([
+      expect(pgServiceMock.inquirePaymentCancelResult.mock.calls).toEqual([
         [{ paymentCancelId: failed.paymentCancelId }],
       ]);
       expect(pgServiceMock.requestPaymentCancel).not.toHaveBeenCalled();
@@ -2543,7 +2543,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         payoutStatus: RefundPayoutStatus.PAID,
         paidAmount: refundAmount,
         reviewRequired: false,
-        actionCode: null,
+        payoutIssueCode: null,
         paymentCancels: [
           expect.objectContaining({
             id: failed.paymentCancelId,
@@ -2588,7 +2588,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         where: { id: failed.paymentCancelId },
       });
       const pgTransactionId = `pg-cancel-${randomUUID()}`;
-      pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
         result: 'SUCCEEDED',
         paymentCancelId: failed.paymentCancelId,
         pgTransactionId,
@@ -2612,7 +2612,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         inquiryResult: 'SUCCEEDED',
         resendResult: null,
       });
-      expect(pgServiceMock.inquirePaymentCancel.mock.calls).toEqual([
+      expect(pgServiceMock.inquirePaymentCancelResult.mock.calls).toEqual([
         [{ paymentCancelId: failed.paymentCancelId }],
       ]);
       expect(pgServiceMock.requestPaymentCancel).not.toHaveBeenCalled();
@@ -2620,7 +2620,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         payoutStatus: RefundPayoutStatus.PAID,
         paidAmount: refundAmount,
         reviewRequired: false,
-        actionCode: null,
+        payoutIssueCode: null,
         paymentCancels: [
           expect.objectContaining({
             id: failed.paymentCancelId,
@@ -2671,7 +2671,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         PaymentCancelFailureCode.RETRY_EXHAUSTED,
         5,
       );
-      pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
         result: 'NOT_FOUND',
         authoritative: true,
       });
@@ -2694,7 +2694,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         checkStatus: result.checkStatus,
         inquiryResult: result.inquiryResult,
         resendResult: result.resendResult,
-        inquired: pgServiceMock.inquirePaymentCancel.mock.calls,
+        inquired: pgServiceMock.inquirePaymentCancelResult.mock.calls,
         attempts: attempts.map((attempt) => ({
           status: attempt.status,
           failureCode: attempt.failureCode,
@@ -2782,7 +2782,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       const failed = await createFailedRefund(
         PaymentCancelFailureCode.RETRY_EXHAUSTED,
       );
-      pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
         result: 'QUERY_ERROR',
         reason: 'PG 조회 지연',
       });
@@ -2832,7 +2832,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       failureCode: PaymentCancelFailureCode = PaymentCancelFailureCode.RETRY_EXHAUSTED,
     ) {
       const failed = await createFailedRefund(failureCode);
-      pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce(inquiry);
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce(inquiry);
 
       const result = await app
         .get(RefundPgCheckService)
@@ -2844,7 +2844,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       });
       return {
         checkStatus: result.checkStatus,
-        actionCode: refund.actionCode,
+        payoutIssueCode: refund.payoutIssueCode,
         reviewRequired: refund.reviewRequired,
         paidAmount: refund.paidAmount,
         operatorConflicts: refund.notifications.filter(
@@ -2860,7 +2860,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     /** 모순 결과가 남기는 저장 상태 */
     const contradictionRecorded = {
       checkStatus: 'CHECKED',
-      actionCode: 'PG_RESULT_CONFLICT',
+      payoutIssueCode: 'PG_RESULT_CONFLICT',
       reviewRequired: true,
       paidAmount: 0,
       operatorConflicts: 1,
@@ -2905,7 +2905,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
           app.get(TransactionLoggerService),
           'logTransaction',
         );
-        pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+        pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
           result: 'IN_PROGRESS',
         });
         const now = new Date();
@@ -2921,7 +2921,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
           inquiryResult: 'IN_PROGRESS',
           resendResult: null,
         });
-        expect(pgServiceMock.inquirePaymentCancel.mock.calls).toEqual([
+        expect(pgServiceMock.inquirePaymentCancelResult.mock.calls).toEqual([
           [{ paymentCancelId: failed.paymentCancelId }],
         ]);
         expect(pgServiceMock.requestPaymentCancel).not.toHaveBeenCalled();
@@ -2929,8 +2929,8 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
           payoutStatus: RefundPayoutStatus.PENDING,
           paidAmount: 0,
           reviewRequired: false,
-          actionCode: null,
-          actionReason: null,
+          payoutIssueCode: null,
+          payoutIssueReason: null,
         });
         expect(refund.paymentCancels).toHaveLength(1);
         expect(refund.paymentCancels[0]).toMatchObject({
@@ -2980,7 +2980,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         where: { id: failed.refundId },
         data: { payoutMethod: RefundPayoutMethod.MANUAL },
       });
-      pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
         result: 'NOT_FOUND',
         authoritative: true,
       });
@@ -2995,7 +2995,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       expect({
         checkStatus: result.checkStatus,
         attempts,
-        inquiries: pgServiceMock.inquirePaymentCancel.mock.calls.length,
+        inquiries: pgServiceMock.inquirePaymentCancelResult.mock.calls.length,
         sends: pgServiceMock.requestPaymentCancel.mock.calls.length,
       }).toEqual({
         checkStatus: 'NO_PENDING_ATTEMPT',
@@ -3009,7 +3009,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       const failed = await createFailedRefund(
         PaymentCancelFailureCode.RETRY_EXHAUSTED,
       );
-      pgServiceMock.inquirePaymentCancel.mockResolvedValueOnce({
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValueOnce({
         result: 'NOT_FOUND',
         authoritative: true,
       });
@@ -3534,7 +3534,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     it('정기 탐색이 기준 시간 뒤 반복돼도 별도 지급 미확인 알림은 1건이고 예약은 유지된다', async () => {
       const reserved = await oldReservation();
       // 같은 시각 이전에 조회 예정인 다른 테스트 데이터가 있어도 조회가 끝나도록 처리 중으로 응답한다
-      pgServiceMock.inquirePaymentCancel.mockResolvedValue({
+      pgServiceMock.inquirePaymentCancelResult.mockResolvedValue({
         result: 'IN_PROGRESS',
       });
       const after = new Date(
@@ -3559,7 +3559,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       // 예약 뒤 늦은 PG 통보로 결과 모순이 기록된 상태
       await prisma.refund.update({
         where: { id: reserved.refundId },
-        data: { actionCode: 'PG_RESULT_CONFLICT', reviewRequired: true },
+        data: { payoutIssueCode: 'PG_RESULT_CONFLICT', reviewRequired: true },
       });
 
       await confirm(reserved);
@@ -3574,7 +3574,7 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
         refund: [
           refund.paidAmount,
           refund.payoutStatus,
-          refund.actionCode,
+          refund.payoutIssueCode,
           refund.reviewRequired,
           refund.reviewedById,
         ],

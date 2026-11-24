@@ -48,7 +48,7 @@ export class SimulatedPgClient implements PgClient {
     return Promise.resolve({ ...result });
   }
 
-  inquirePaymentCancel(
+  inquirePaymentCancelResult(
     request: PgPaymentCancelInquiry,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 현재는 대기 중인 통신 작업이 없다.
     _signal: AbortSignal,

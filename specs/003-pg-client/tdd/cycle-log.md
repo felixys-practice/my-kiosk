@@ -99,7 +99,7 @@ AssertionError: expected { result: 'SUCCEEDED', …(2) } to deeply equal { resul
      11|       { paymentCancelId: 'cancel-conflict', amount: 7000 }, signal,
      12|     )).toEqual({ result: 'UNKNOWN', reason: expect.any(String) });
        |        ^
-     13|     expect(await client.inquirePaymentCancel(
+     13|     expect(await client.inquirePaymentCancelResult(
      14|       { paymentCancelId: 'cancel-conflict' }, signal,
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
@@ -161,7 +161,7 @@ AssertionError: expected { result: 'SUCCEEDED', …(2) } to deeply equal { resul
       9|         { paymentCancelId: 'cancel-invalid', amount }, signal,
      10|       )).toEqual({ result: 'NOT_SENT', reason: expect.any(String) });
        |          ^
-     11|       expect(await client.inquirePaymentCancel(
+     11|       expect(await client.inquirePaymentCancelResult(
      12|         { paymentCancelId: 'cancel-invalid' }, signal,
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
@@ -185,7 +185,7 @@ AssertionError: expected { result: 'SUCCEEDED', …(2) } to deeply equal { resul
       9|         { paymentCancelId: 'cancel-invalid', amount }, signal,
      10|       )).toEqual({ result: 'NOT_SENT', reason: expect.any(String) });
        |          ^
-     11|       expect(await client.inquirePaymentCancel(
+     11|       expect(await client.inquirePaymentCancelResult(
      12|         { paymentCancelId: 'cancel-invalid' }, signal,
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
@@ -209,7 +209,7 @@ AssertionError: expected { result: 'SUCCEEDED', …(2) } to deeply equal { resul
       9|         { paymentCancelId: 'cancel-invalid', amount }, signal,
      10|       )).toEqual({ result: 'NOT_SENT', reason: expect.any(String) });
        |          ^
-     11|       expect(await client.inquirePaymentCancel(
+     11|       expect(await client.inquirePaymentCancelResult(
      12|         { paymentCancelId: 'cancel-invalid' }, signal,
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
@@ -233,7 +233,7 @@ AssertionError: expected { result: 'SUCCEEDED', …(2) } to deeply equal { resul
       9|         { paymentCancelId: 'cancel-invalid', amount }, signal,
      10|       )).toEqual({ result: 'NOT_SENT', reason: expect.any(String) });
        |          ^
-     11|       expect(await client.inquirePaymentCancel(
+     11|       expect(await client.inquirePaymentCancelResult(
      12|         { paymentCancelId: 'cancel-invalid' }, signal,
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
@@ -257,7 +257,7 @@ AssertionError: expected { result: 'SUCCEEDED', …(2) } to deeply equal { resul
       9|         { paymentCancelId: 'cancel-invalid', amount }, signal,
      10|       )).toEqual({ result: 'NOT_SENT', reason: expect.any(String) });
        |          ^
-     11|       expect(await client.inquirePaymentCancel(
+     11|       expect(await client.inquirePaymentCancelResult(
      12|         { paymentCancelId: 'cancel-invalid' }, signal,
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
@@ -403,7 +403,7 @@ AssertionError: promise resolved "{ result: 'QUERY_ERROR', …(1) }" instead of 
   }
 
  ❯ src/pg/production-pg.client.spec.ts:7:35
-      5|     await expect(new ProductionPgClient().inquirePaymentCancel(
+      5|     await expect(new ProductionPgClient().inquirePaymentCancelResult(
       6|       { paymentCancelId: 'cancel-production' },
       7|       new AbortController().signal,
        |                                   ^

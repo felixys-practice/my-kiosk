@@ -1,6 +1,6 @@
 import type { RefundQueryRow } from '../refund-query.repository';
 
-const publicActionReasons: Record<string, string> = {
+const publicPayoutIssueReasons: Record<string, string> = {
   SEND_FAILED: 'PG 취소 요청을 보내지 못해 담당자 확인이 필요합니다.',
   PG_REJECTED: 'PG 취소 요청이 거절되어 담당자 확인이 필요합니다.',
   RETRY_EXHAUSTED: 'PG 취소 요청의 자동 재전송 한도에 도달했습니다.',
@@ -94,11 +94,11 @@ export class RefundResponseDto {
       reviewRequired: row.reviewRequired,
       paymentCancelId: latest?.id ?? null,
       attemptStatus: latest?.status ?? null,
-      actionCode: row.actionCode,
-      actionReason: operator
-        ? row.actionReason
-        : row.actionCode
-          ? (publicActionReasons[row.actionCode] ??
+      payoutIssueCode: row.payoutIssueCode,
+      payoutIssueReason: operator
+        ? row.payoutIssueReason
+        : row.payoutIssueCode
+          ? (publicPayoutIssueReasons[row.payoutIssueCode] ??
             '환불금 지급 상태에 대한 담당자 확인이 필요합니다.')
           : null,
       paidAt: row.paidAt,

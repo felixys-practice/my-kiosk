@@ -27,7 +27,7 @@ export class ProductionPgClient implements PgClient {
     );
   }
 
-  inquirePaymentCancel(
+  inquirePaymentCancelResult(
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 실제 PG 연동 시 사용할 요청 입력이다.
     _request: PgPaymentCancelInquiry,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 현재는 대기 중인 통신 작업이 없다.

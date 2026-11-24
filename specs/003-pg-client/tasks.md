@@ -67,11 +67,11 @@ T017~T020의 기존 provider·메서드 참조 수정도 이 Phase에서 함께 
 - [x] T007 [US1] `src/pg/pg.service.ts`에 `PG_CLIENT` 주입과 `requestPaymentCancel`을 구현한다. PgClient의 결과만 사용하고 가상 HTTP 응답 해석을 옮기지 않으며 기존 승인 임시 메서드는 유지한다.
 - [x] T008 [US1] `src/pg/pg.service.spec.ts`에 취소 요청 타임아웃·일반 예외가 UNKNOWN이고 중단 신호가 전달되는 사례를 각각 작성한다. 일반 오류를 NOT_SENT로 추정하지 않는지 검증한다.
 - [x] T009 [US1] `src/pg/pg.service.ts`의 취소 요청에 기존 `REFUND_PG_TIMEOUT_SECONDS` 제한·AbortSignal·타이머 정리를 적용하고 타임아웃·예외를 UNKNOWN으로 분류한다.
-- [x] T010 [US1] `src/pg/pg.service.spec.ts`에 `inquirePaymentCancel`의 성공·확정 실패·처리 중·확정 미접수·조회 오류 전달과 타임아웃·일반 예외의 QUERY_ERROR를 각각 검증한다.
-- [x] T011 [US1] `src/pg/pg.service.ts`에 `inquirePaymentCancel`과 조회 timeout·예외 처리를 구현하고 기존 NOT_FOUND의 authoritative 의미를 유지한다.
+- [x] T010 [US1] `src/pg/pg.service.spec.ts`에 `inquirePaymentCancelResult`의 성공·확정 실패·처리 중·확정 미접수·조회 오류 전달과 타임아웃·일반 예외의 QUERY_ERROR를 각각 검증한다.
+- [x] T011 [US1] `src/pg/pg.service.ts`에 `inquirePaymentCancelResult`과 조회 timeout·예외 처리를 구현하고 기존 NOT_FOUND의 authoritative 의미를 유지한다.
 - [x] T012 [US1] `src/pg/pg.service.spec.ts`에 데이터 모델의 “성공 결과의 거래 ID는 비어 있지 않아야 하며 실제액은 0 이상 안전 정수여야 한다” 조건의 누락·빈 문자열·음수·소수·비유한값·안전 정수 초과 경계와 요청액과 다른 실제액의 보존을 검증한다.
 - [x] T013 [US1] `src/pg/pg.service.ts`에 필수 성공 정보 검증을 구현한다. 잘못된 성공 정보는 취소 요청 UNKNOWN·조회 QUERY_ERROR로 처리하고, 유효하지만 요청액과 다른 실제액은 그대로 업무 서비스에 전달한다.
-- [x] T014 [US1] `test/helpers/refund-pg.stub.ts`의 메서드를 requestPaymentCancel·inquirePaymentCancel로 전환한다. 기존 응답 계획·지연·중단·호출 기록 기능을 보존하고 전체 PgService를 상속하는 불필요한 대역을 만들지 않는다.
+- [x] T014 [US1] `test/helpers/refund-pg.stub.ts`의 메서드를 requestPaymentCancel·inquirePaymentCancelResult로 전환한다. 기존 응답 계획·지연·중단·호출 기록 기능을 보존하고 전체 PgService를 상속하는 불필요한 대역을 만들지 않는다.
 - [x] T015 [US1] `src/refund/refund-acceptance.service.spec.ts`·`refund-idempotency.service.spec.ts`, `src/refund/refund-acceptance.integration.spec.ts`·`refund-store.integration.spec.ts`·`refund-result.integration.spec.ts`의 대역을 PgService 경계에 맞춘다. 기존 확정 커밋 후 전송·최초 응답 복구·중복 호출 금지 기대값을 보존한다.
 - [x] T016 [US1] `src/refund/refund-acceptance-execution.service.ts`·`refund-dispatch.service.ts`·`refund-recovery.service.ts`·`refund-retry.service.ts`를 PgService 직접 주입과 새 메서드명으로 전환한다. 락·담당 토큰·리스·카운터·트랜잭션·결과 반영 순서를 변경하지 않는다.
 - [x] T032 [US3] `src/config/validation.schema.spec.ts`·`configuration.spec.ts`에 필수 PG_MODE, 미지원 값, production의 simulated 금지, development/test 허용과 기존 환불 timeout·리스 관계 보존을 각각 검증한다.

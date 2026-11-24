@@ -77,6 +77,7 @@ export class RefundAcceptanceExecutionService {
           ) {
             throw new IdempotencyRequestInProgressError();
           }
+          // 환불을 확정 짓는다.
           const accepted = await confirmRefund(tx);
           await this.idempotencyRepository.updateConfirmedRefundIdInTransaction(
             tx,
@@ -160,7 +161,7 @@ export class RefundAcceptanceExecutionService {
       body: {
         ...result.body,
         payoutStatus: state.payoutStatus,
-        actionCode: state.actionCode,
+        payoutIssueCode: state.payoutIssueCode,
       },
     };
     return updated;
@@ -186,7 +187,7 @@ export class RefundAcceptanceExecutionService {
         amount: stored.amount,
         payoutStatus: stored.payoutStatus,
         paymentCancelId: stored.paymentCancelId,
-        actionCode: stored.actionCode,
+        payoutIssueCode: stored.payoutIssueCode,
         acceptedAt: stored.acceptedAt.toISOString(),
         terminatedAt: stored.terminatedAt.toISOString(),
       },

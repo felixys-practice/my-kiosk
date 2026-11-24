@@ -664,7 +664,7 @@ describe('RefundIdempotencyService', () => {
         {
           recordSendResult: vi
             .fn()
-            .mockResolvedValue({ payoutStatus: 'PENDING', actionCode: null }),
+            .mockResolvedValue({ payoutStatus: 'PENDING', payoutIssueCode: null }),
         } as unknown as RefundDispatchService,
       );
     });

@@ -51,7 +51,7 @@ export class RefundDispatchService {
   }): Promise<{
     sendResult: PgCancelSendResult['result'];
     payoutStatus: RefundPayoutStatus;
-    actionCode: string | null;
+    payoutIssueCode: string | null;
   }> {
     // PG 호출은 트랜잭션 밖에서 하고 PG 취소 요청 ID를 멱등 키로 쓴다
     const result = await this.pgService.requestPaymentCancel({
@@ -186,7 +186,7 @@ export class RefundDispatchService {
     claimToken: string,
     sentAt: Date,
     result: PgCancelSendResult,
-  ): Promise<{ payoutStatus: RefundPayoutStatus; actionCode: string | null }> {
+  ): Promise<{ payoutStatus: RefundPayoutStatus; payoutIssueCode: string | null }> {
     await this.applySendResult(paymentCancelId, claimToken, sentAt, result);
     return this.refundRepository.findPayoutStateByPaymentCancelId(
       paymentCancelId,

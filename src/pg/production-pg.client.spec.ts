@@ -3,7 +3,7 @@ import { ProductionPgClient } from './production-pg.client';
 describe('ProductionPgClient', () => {
   it('취소 조회는 조회 결과 대신 실제 PG 미구현 오류로 거부한다', async () => {
     await expect(
-      new ProductionPgClient().inquirePaymentCancel(
+      new ProductionPgClient().inquirePaymentCancelResult(
         { paymentCancelId: 'cancel-production' },
         new AbortController().signal,
       ),

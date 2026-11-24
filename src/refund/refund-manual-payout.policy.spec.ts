@@ -24,7 +24,7 @@ describe('evaluateManualReservation', () => {
       payoutStatus: RefundPayoutStatus.ACTION_REQUIRED,
       amount: refundAmount,
       paidAmount: 0,
-      actionCode: 'PG_REJECTED',
+      payoutIssueCode: 'PG_REJECTED',
       paymentCancels: [
         { status: PaymentCancelStatus.FAILED, claimUntil: null },
       ],
@@ -63,7 +63,7 @@ describe('evaluateManualReservation', () => {
         stateWith({
           payoutStatus: RefundPayoutStatus.PAID,
           paidAmount: refundAmount,
-          actionCode: null,
+          payoutIssueCode: null,
           paymentCancels: [
             { status: PaymentCancelStatus.SUCCEEDED, claimUntil: null },
           ],
@@ -74,7 +74,7 @@ describe('evaluateManualReservation', () => {
       overpaid: evaluateManualReservation(
         stateWith({
           paidAmount: refundAmount + 1000,
-          actionCode: 'AMOUNT_MISMATCH',
+          payoutIssueCode: 'AMOUNT_MISMATCH',
           paymentCancels: [
             { status: PaymentCancelStatus.SUCCEEDED, claimUntil: null },
           ],
@@ -88,7 +88,7 @@ describe('evaluateManualReservation', () => {
   it('PG가 적게 취소한 환불은 부족액(확정 금액 - 실제 지급액)만 예약할 수 있다', () => {
     const underpaid = stateWith({
       paidAmount: 9000,
-      actionCode: 'AMOUNT_MISMATCH',
+      payoutIssueCode: 'AMOUNT_MISMATCH',
       paymentCancels: [
         { status: PaymentCancelStatus.SUCCEEDED, claimUntil: null },
       ],
@@ -103,7 +103,7 @@ describe('evaluateManualReservation', () => {
   it('지급 처리 중(PENDING)이고 결과가 확정되지 않은 PG 취소 요청이 있으면 재처리 불가가 아니라 REFUND_PAYOUT_UNRESOLVED로 거절한다', () => {
     const inProgress = stateWith({
       payoutStatus: RefundPayoutStatus.PENDING,
-      actionCode: null,
+      payoutIssueCode: null,
       paymentCancels: [
         { status: PaymentCancelStatus.REQUESTED, claimUntil: null },
       ],

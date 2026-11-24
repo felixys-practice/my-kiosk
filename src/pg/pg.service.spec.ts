@@ -17,7 +17,7 @@ describe('PgService', () => {
       request: PgPaymentCancelRequest,
       signal: AbortSignal,
     ) => Promise<PgCancelSendResult>;
-    inquirePaymentCancel: (
+    inquirePaymentCancelResult: (
       request: PgPaymentCancelInquiry,
       signal: AbortSignal,
     ) => Promise<PgCancelQueryResult>;
@@ -28,7 +28,7 @@ describe('PgService', () => {
     client = {
       validateConfiguration: () => ({ ready: true }),
       requestPaymentCancel: vi.fn().mockResolvedValue({ result: 'ACCEPTED' }),
-      inquirePaymentCancel: vi
+      inquirePaymentCancelResult: vi
         .fn()
         .mockResolvedValue({ result: 'IN_PROGRESS' }),
     };
@@ -77,9 +77,9 @@ describe('PgService', () => {
   ])(
     '취소 조회의 클라이언트 결과 $result와 실제액·사유를 보존한다',
     async (result) => {
-      vi.mocked(client.inquirePaymentCancel).mockResolvedValue(result);
-      expect(await service.inquirePaymentCancel(request)).toEqual(result);
-      expect(client.inquirePaymentCancel).toHaveBeenCalledWith(
+      vi.mocked(client.inquirePaymentCancelResult).mockResolvedValue(result);
+      expect(await service.inquirePaymentCancelResult(request)).toEqual(result);
+      expect(client.inquirePaymentCancelResult).toHaveBeenCalledWith(
         request,
         expect.any(AbortSignal),
       );
@@ -87,7 +87,7 @@ describe('PgService', () => {
   );
   for (const operation of [
     'requestPaymentCancel',
-    'inquirePaymentCancel',
+    'inquirePaymentCancelResult',
   ] as const) {
     for (const kind of ['동기 예외', '비동기 거부'] as const) {
       it(`${operation}의 ${kind}는 미전송·실패 확정으로 추정하지 않는다`, async () => {
@@ -133,7 +133,7 @@ describe('PgService', () => {
   it('정상 응답 후 응답 제한 타이머를 정리한다', async () => {
     vi.useFakeTimers();
     await service.requestPaymentCancel(request);
-    await service.inquirePaymentCancel(request);
+    await service.inquirePaymentCancelResult(request);
     expect(vi.getTimerCount()).toBe(0);
   });
 });
@@ -163,7 +163,7 @@ describe('PgService 성공 결과 검증', () => {
 describe('PgService 조회 거래 ID 검증', () => {
   it('조회 성공의 빈 거래 ID는 QUERY_ERROR다', async () => {
     const client = {
-      inquirePaymentCancel: () =>
+      inquirePaymentCancelResult: () =>
         Promise.resolve({
           result: 'SUCCEEDED',
           paymentCancelId: 'invalid',
@@ -175,7 +175,7 @@ describe('PgService 조회 거래 ID 검증', () => {
       get: () => 10,
     } as unknown as ConfigService);
     expect(
-      await service.inquirePaymentCancel({ paymentCancelId: 'invalid' }),
+      await service.inquirePaymentCancelResult({ paymentCancelId: 'invalid' }),
     ).toMatchObject({ result: 'QUERY_ERROR' });
   });
 });
@@ -204,7 +204,7 @@ describe('PgService 실제 취소액 검증', () => {
 describe('PgService 조회 실제액 검증', () => {
   it('조회 성공의 음수 실제액은 QUERY_ERROR다', async () => {
     const client = {
-      inquirePaymentCancel: () =>
+      inquirePaymentCancelResult: () =>
         Promise.resolve({
           result: 'SUCCEEDED',
           paymentCancelId: 'invalid',
@@ -216,7 +216,7 @@ describe('PgService 조회 실제액 검증', () => {
       get: () => 10,
     } as unknown as ConfigService);
     expect(
-      await service.inquirePaymentCancel({ paymentCancelId: 'invalid' }),
+      await service.inquirePaymentCancelResult({ paymentCancelId: 'invalid' }),
     ).toMatchObject({ result: 'QUERY_ERROR' });
   });
 });
@@ -224,7 +224,7 @@ describe('PgService 조회 실제액 검증', () => {
 describe('PgService 성공 정보 경계', () => {
   for (const operation of [
     'requestPaymentCancel',
-    'inquirePaymentCancel',
+    'inquirePaymentCancelResult',
   ] as const) {
     it.each([
       { pgTransactionId: undefined, cancelledAmount: 100 },
@@ -280,7 +280,7 @@ describe('PgService 성공 정보 경계', () => {
 describe('PG 성공 응답의 요청 식별자 대조', () => {
   for (const operation of [
     'requestPaymentCancel',
-    'inquirePaymentCancel',
+    'inquirePaymentCancelResult',
   ] as const) {
     it.each([undefined, '', 'another-cancel', 'requested-cancel'])(
       `${operation}: 응답 paymentCancelId=%s를 요청 ID와 대조한다`,

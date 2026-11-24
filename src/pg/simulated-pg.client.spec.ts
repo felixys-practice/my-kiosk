@@ -37,7 +37,7 @@ describe('SimulatedPgClient', () => {
         ),
       ).toEqual({ result: 'NOT_SENT', reason: expect.any(String) });
       expect(
-        await client.inquirePaymentCancel(
+        await client.inquirePaymentCancelResult(
           { paymentCancelId: 'cancel-invalid' },
           signal,
         ),
@@ -58,7 +58,7 @@ describe('SimulatedPgClient', () => {
           signal,
         );
       }
-      const result = await new SimulatedPgClient().inquirePaymentCancel(
+      const result = await new SimulatedPgClient().inquirePaymentCancelResult(
         { paymentCancelId: 'cancel-absent' },
         signal,
       );
@@ -82,7 +82,7 @@ describe('SimulatedPgClient', () => {
       ),
     ).toEqual({ result: 'UNKNOWN', reason: expect.any(String) });
     expect(
-      await client.inquirePaymentCancel(
+      await client.inquirePaymentCancelResult(
         { paymentCancelId: 'cancel-conflict' },
         signal,
       ),
@@ -95,7 +95,7 @@ describe('SimulatedPgClient', () => {
     const first = await client.requestPaymentCancel(request, signal);
 
     expect(await client.requestPaymentCancel(request, signal)).toEqual(first);
-    expect(await client.inquirePaymentCancel(request, signal)).toEqual(first);
+    expect(await client.inquirePaymentCancelResult(request, signal)).toEqual(first);
   });
   it('취소 요청 ID로 조회하면 저장된 취소 거래 ID와 실제 취소액을 반환한다', async () => {
     const client = new SimulatedPgClient();
@@ -110,13 +110,13 @@ describe('SimulatedPgClient', () => {
     );
 
     expect(
-      await client.inquirePaymentCancel(
+      await client.inquirePaymentCancelResult(
         { paymentCancelId: 'cancel-stored' },
         signal,
       ),
     ).toEqual(first);
     expect(
-      await client.inquirePaymentCancel(
+      await client.inquirePaymentCancelResult(
         { paymentCancelId: 'cancel-other' },
         signal,
       ),

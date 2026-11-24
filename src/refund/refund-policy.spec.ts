@@ -5,7 +5,7 @@ import {
   TicketType,
 } from '@prisma/client';
 import {
-  CustomerRefundCandidate,
+  CustomerRefundCheckInfo,
   evaluateCustomerRefund,
   evaluateStoreRefund,
 } from './refund-policy';
@@ -20,10 +20,10 @@ describe('evaluateCustomerRefund', () => {
    * @param ticketOverrides 바꿀 이용권 필드
    * @returns 후보
    */
-  function candidate(
-    overrides: Partial<CustomerRefundCandidate> = {},
-    ticketOverrides: Partial<CustomerRefundCandidate['ticket']> = {},
-  ): CustomerRefundCandidate {
+  function createCustomerRefundCheckInfo(
+    overrides: Partial<CustomerRefundCheckInfo> = {},
+    ticketOverrides: Partial<CustomerRefundCheckInfo['ticket']> = {},
+  ): CustomerRefundCheckInfo {
     return {
       ownerId: customerId,
       paymentStatus: PaymentStatus.SUCCESS,
@@ -45,7 +45,7 @@ describe('evaluateCustomerRefund', () => {
 
   it('본인 소유 범위 밖 이용권은 TICKET_NOT_FOUND로 판정된다', () => {
     const decision = evaluateCustomerRefund(
-      candidate({ ownerId: 'other-customer' }),
+      createCustomerRefundCheckInfo({ ownerId: 'other-customer' }),
       customerId,
       now,
     );
@@ -54,7 +54,7 @@ describe('evaluateCustomerRefund', () => {
   });
   it('결제가 SUCCESS가 아니면 PAYMENT_NOT_COMPLETED로 판정된다', () => {
     const decision = evaluateCustomerRefund(
-      candidate({ paymentStatus: PaymentStatus.FAILED }),
+      createCustomerRefundCheckInfo({ paymentStatus: PaymentStatus.FAILED }),
       customerId,
       now,
     );
@@ -66,7 +66,7 @@ describe('evaluateCustomerRefund', () => {
   });
   it('지급 완료(PAID) 환불이 있으면 ALREADY_REFUNDED로 판정된다', () => {
     const decision = evaluateCustomerRefund(
-      candidate({
+      createCustomerRefundCheckInfo({
         existingRefunds: [
           {
             decisionStatus: RefundDecisionStatus.ACCEPTED,
@@ -84,7 +84,7 @@ describe('evaluateCustomerRefund', () => {
     '확정됐지만 미지급(%s)인 환불이 있으면 REFUND_IN_PROGRESS로 판정된다',
     (payoutStatus) => {
       const decision = evaluateCustomerRefund(
-        candidate({
+        createCustomerRefundCheckInfo({
           existingRefunds: [
             { decisionStatus: RefundDecisionStatus.ACCEPTED, payoutStatus },
           ],
@@ -98,7 +98,7 @@ describe('evaluateCustomerRefund', () => {
   );
   it('이용 중인 이용권은 USED_TICKET으로 판정된다', () => {
     const decision = evaluateCustomerRefund(
-      candidate({}, { inUse: true }),
+      createCustomerRefundCheckInfo({}, { inUse: true }),
       customerId,
       now,
     );
@@ -107,7 +107,10 @@ describe('evaluateCustomerRefund', () => {
   });
   it('활성화된 정기권은 USED_TICKET으로 판정된다', () => {
     const decision = evaluateCustomerRefund(
-      candidate({}, { activatedAt: new Date('2026-10-20T09:00:00Z') }),
+      createCustomerRefundCheckInfo(
+        {},
+        { activatedAt: new Date('2026-10-20T09:00:00Z') },
+      ),
       customerId,
       now,
     );
@@ -116,7 +119,7 @@ describe('evaluateCustomerRefund', () => {
   });
   it('활성화 전 정기권은 미사용으로 판정되어 환불 가능하다', () => {
     const decision = evaluateCustomerRefund(
-      candidate({}, { activatedAt: null }),
+      createCustomerRefundCheckInfo({}, { activatedAt: null }),
       customerId,
       now,
     );
@@ -131,8 +134,8 @@ describe('evaluateCustomerRefund', () => {
      * @param remainingMinutes 남은 시간(분)
      * @returns 후보
      */
-    function timeTicket(remainingMinutes: number): CustomerRefundCandidate {
-      return candidate(
+    function timeTicket(remainingMinutes: number): CustomerRefundCheckInfo {
+      return createCustomerRefundCheckInfo(
         {},
         {
           type: TicketType.TIME,
@@ -193,7 +196,10 @@ describe('evaluateCustomerRefund', () => {
   });
   it('결제 미완료와 사용 이력이 함께 있으면 PAYMENT_NOT_COMPLETED가 먼저 판정된다', () => {
     const decision = evaluateCustomerRefund(
-      candidate({ paymentStatus: PaymentStatus.FAILED }, { inUse: true }),
+      createCustomerRefundCheckInfo(
+        { paymentStatus: PaymentStatus.FAILED },
+        { inUse: true },
+      ),
       customerId,
       now,
     );
@@ -203,7 +209,7 @@ describe('evaluateCustomerRefund', () => {
 
   it('미지급 확정 환불과 사용 이력이 함께 있으면 REFUND_IN_PROGRESS가 먼저 판정된다', () => {
     const decision = evaluateCustomerRefund(
-      candidate(
+      createCustomerRefundCheckInfo(
         {
           existingRefunds: [
             {
@@ -225,7 +231,7 @@ describe('evaluateCustomerRefund', () => {
 
     it('신청 시각이 활성화 기한과 같으면 기한 안으로 허용된다', () => {
       const decision = evaluateCustomerRefund(
-        candidate({}, { activationDeadline }),
+        createCustomerRefundCheckInfo({}, { activationDeadline }),
         customerId,
         new Date(activationDeadline.getTime()),
       );
@@ -235,7 +241,7 @@ describe('evaluateCustomerRefund', () => {
 
     it('신청 시각이 활성화 기한보다 1ms 늦으면 EXPIRED_TICKET으로 판정된다', () => {
       const decision = evaluateCustomerRefund(
-        candidate({}, { activationDeadline }),
+        createCustomerRefundCheckInfo({}, { activationDeadline }),
         customerId,
         new Date(activationDeadline.getTime() + 1),
       );
@@ -250,7 +256,7 @@ describe('evaluateCustomerRefund', () => {
     const activationDeadline = new Date('2026-10-01T00:00:00Z');
 
     const decision = evaluateCustomerRefund(
-      candidate(
+      createCustomerRefundCheckInfo(
         {},
         { activatedAt: new Date('2026-09-20T09:00:00Z'), activationDeadline },
       ),
@@ -262,7 +268,7 @@ describe('evaluateCustomerRefund', () => {
   });
   it('가능 조건 거절 결과에 매장 문의 안내(CONTACT_SHOP)와 위반 사유 목록이 담긴다', () => {
     const decision = evaluateCustomerRefund(
-      candidate(
+      createCustomerRefundCheckInfo(
         {},
         {
           activatedAt: new Date('2026-09-20T09:00:00Z'),
@@ -282,7 +288,7 @@ describe('evaluateCustomerRefund', () => {
   });
   it('미사용·기한 안 이용권의 고객 환불 금액은 실결제액 전액으로 정해진다', () => {
     const decision = evaluateCustomerRefund(
-      candidate({ paidAmount: 8700 }),
+      createCustomerRefundCheckInfo({ paidAmount: 8700 }),
       customerId,
       now,
     );
@@ -302,9 +308,9 @@ describe('evaluateStoreRefund', () => {
    * @returns 후보
    */
   function usedCandidate(
-    overrides: Partial<CustomerRefundCandidate> = {},
-    ticketOverrides: Partial<CustomerRefundCandidate['ticket']> = {},
-  ): CustomerRefundCandidate {
+    overrides: Partial<CustomerRefundCheckInfo> = {},
+    ticketOverrides: Partial<CustomerRefundCheckInfo['ticket']> = {},
+  ): CustomerRefundCheckInfo {
     return {
       ownerId: 'customer-1',
       paymentStatus: PaymentStatus.SUCCESS,

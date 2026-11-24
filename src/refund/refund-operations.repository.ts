@@ -82,7 +82,7 @@ export class RefundOperationsRepository {
         paidAmount: true,
         payoutStatus: true,
         reviewRequired: true,
-        actionCode: true,
+        payoutIssueCode: true,
         payment: { select: { order: { select: { id: true, shopId: true } } } },
       },
     });
@@ -91,7 +91,7 @@ export class RefundOperationsRepository {
       paidAmount: refund.paidAmount,
       payoutStatus: refund.payoutStatus,
       reviewRequired: refund.reviewRequired,
-      actionCode: refund.actionCode,
+      payoutIssueCode: refund.payoutIssueCode,
       orderId: refund.payment.order.id,
       shopId: refund.payment.order.shopId,
     };
@@ -151,7 +151,7 @@ export class RefundOperationsRepository {
             paidAmount: input.paidAmount,
             payoutStatus: RefundPayoutStatus.PAID,
             paidAt: input.now,
-            actionCode: null,
+            payoutIssueCode: null,
             ...(input.review && {
               reviewRequired: false,
               reviewedById: input.review.reviewedById,
@@ -236,7 +236,7 @@ export class RefundOperationsRepository {
         reviewEvidenceReference: input.evidenceReference,
         payoutStatus: RefundPayoutStatus.PAID,
         paidAt: input.now,
-        actionCode: null,
+        payoutIssueCode: null,
       },
     });
   }

@@ -6,7 +6,7 @@ import {
 } from '@prisma/client';
 
 /** 고객 환불 판정에 필요한 이용권·결제·기존 환불 정보 */
-export type CustomerRefundCandidate = {
+export type CustomerRefundCheckInfo = {
   ownerId: string; // 이용권 소유 고객
   paymentStatus: PaymentStatus; // 원래 결제 상태
   paidAmount: number; // 상품 실결제액
@@ -37,29 +37,33 @@ export type CustomerRefundDecision =
 
 /**
  * 고객 환불 가능 여부를 판정한다 (API 계약 §4 고객 환불의 확인 순서)
- * @param candidate 이용권·결제·기존 환불 정보, 이용권이 없으면 null
+ * - API 계약 §4: specs/002-refund-completion/contracts/rest-api.md
+ * @param customerRefundCheckInfo 이용권·결제·기존 환불 정보, 이용권이 없으면 null
  * @param requesterId 신청한 고객
  * @param now 신청 시각
  * @returns 판정 결과
  */
 export function evaluateCustomerRefund(
-  candidate: CustomerRefundCandidate | null,
+  customerRefundCheckInfo: CustomerRefundCheckInfo | null,
   requesterId: string,
   now: Date,
 ): CustomerRefundDecision {
   // 1. 본인 이용권 범위: 없거나 다른 고객의 이용권은 존재를 드러내지 않고 찾을 수 없음으로 판정한다
-  if (!candidate || candidate.ownerId !== requesterId) {
+  if (
+    !customerRefundCheckInfo ||
+    customerRefundCheckInfo.ownerId !== requesterId
+  ) {
     return { eligible: false, code: 'TICKET_NOT_FOUND' };
   }
 
   // 2~4. 결제 상태와 같은 상품의 기존 확정 환불
-  const targetRejection = targetRuleRejection(candidate);
+  const targetRejection = targetRuleRejection(customerRefundCheckInfo);
   if (targetRejection) {
     return { eligible: false, code: targetRejection };
   }
 
   // 5·6. 가능 조건(사용 여부 → 미사용 기한): 위반을 모두 모으고 대표 사유는 USED_TICKET을 우선한다
-  const violations = unusedRuleViolations(candidate.ticket, now);
+  const violations = unusedRuleViolations(customerRefundCheckInfo.ticket, now);
   if (violations.length > 0) {
     return {
       eligible: false,
@@ -69,25 +73,25 @@ export function evaluateCustomerRefund(
     };
   }
   // 고객 환불 금액은 실결제액 전액이다
-  return { eligible: true, amount: candidate.paidAmount };
+  return { eligible: true, amount: customerRefundCheckInfo.paidAmount };
 }
 
 /**
  * 고객·매장 환불이 함께 쓰는 대상 여부 규칙을 확인한다 (API 계약 §4)
  * - 결제 SUCCESS → 지급 완료된 확정 환불(ALREADY_REFUNDED) → 지급이 끝나지 않은 확정 환불(REFUND_IN_PROGRESS)
- * @param candidate 이용권·결제·기존 환불 정보
+ * @param customerRefundCheckInfo 이용권·결제·기존 환불 정보
  * @returns 거절 코드, 통과하면 null
  */
 function targetRuleRejection(
-  candidate: CustomerRefundCandidate,
+  customerRefundCheckInfo: CustomerRefundCheckInfo,
 ): string | null {
   // 2. 결제가 성공 상태여야 한다
-  if (candidate.paymentStatus !== PaymentStatus.SUCCESS) {
+  if (customerRefundCheckInfo.paymentStatus !== PaymentStatus.SUCCESS) {
     return 'PAYMENT_NOT_COMPLETED';
   }
 
   // 3. 같은 상품의 확정 환불: 지급까지 끝났으면 이미 환불됨
-  const accepted = candidate.existingRefunds.filter(
+  const accepted = customerRefundCheckInfo.existingRefunds.filter(
     (refund) => refund.decisionStatus === RefundDecisionStatus.ACCEPTED,
   );
   if (
@@ -109,7 +113,7 @@ function targetRuleRejection(
  * @returns 위반 사유 목록(USED_TICKET → EXPIRED_TICKET 순), 위반이 없으면 빈 배열
  */
 function unusedRuleViolations(
-  ticket: CustomerRefundCandidate['ticket'],
+  ticket: CustomerRefundCheckInfo['ticket'],
   now: Date,
 ): string[] {
   const violations: string[] = [];
@@ -131,7 +135,7 @@ function unusedRuleViolations(
  * @param ticket 이용권
  * @returns 미사용이면 true
  */
-function isUnused(ticket: CustomerRefundCandidate['ticket']): boolean {
+function isUnused(ticket: CustomerRefundCheckInfo['ticket']): boolean {
   switch (ticket.type) {
     case TicketType.PERIOD:
       return ticket.activatedAt === null;
@@ -153,7 +157,7 @@ function isUnused(ticket: CustomerRefundCandidate['ticket']): boolean {
  * @returns 기한, 없으면 null
  */
 function unusedDeadlineOf(
-  ticket: CustomerRefundCandidate['ticket'],
+  ticket: CustomerRefundCheckInfo['ticket'],
 ): Date | null {
   switch (ticket.type) {
     case TicketType.PERIOD:
@@ -176,36 +180,36 @@ export type StoreRefundDecision =
 
 /**
  * 매장 환불 가능 여부와 확정 금액·사유를 판정한다 (API 계약 §4 매장 환불)
- * @param candidate 매장 범위에서 찾은 이용권·결제·기존 환불 정보, 없으면 null
+ * @param customerRefundCheckInfo 매장 범위에서 찾은 이용권·결제·기존 환불 정보, 없으면 null
  * @param input 점주 입력 금액·사유
  * @param now 요청 시각
  * @returns 판정 결과
  */
 export function evaluateStoreRefund(
-  candidate: CustomerRefundCandidate | null,
+  customerRefundCheckInfo: CustomerRefundCheckInfo | null,
   input: StoreRefundInput,
   now: Date,
 ): StoreRefundDecision {
   // 매장 범위에서 찾지 못한 이용권은 다른 매장에 있더라도 드러내지 않고 찾을 수 없음으로 판정한다
-  if (!candidate) {
+  if (!customerRefundCheckInfo) {
     return { eligible: false, code: 'TICKET_NOT_FOUND' };
   }
   // 결제 상태와 기존 확정 환불은 고객 환불과 같은 규칙·코드로 판정한다
-  const targetRejection = targetRuleRejection(candidate);
+  const targetRejection = targetRuleRejection(customerRefundCheckInfo);
   if (targetRejection) {
     return { eligible: false, code: targetRejection };
   }
   // 금액 상한: 실결제액을 넘을 수 없다
-  if (input.amount > candidate.paidAmount) {
+  if (input.amount > customerRefundCheckInfo.paidAmount) {
     return { eligible: false, code: 'REFUND_AMOUNT_EXCEEDED' };
   }
   // 사유는 앞뒤 공백을 지운 값으로 본다. 공백만 있으면 사유가 없는 것이다
   const reason = input.reason?.trim() || null;
   // 어긴 규칙이 없는(기한 안 미사용) 이용권은 실결제액 전액만 환불할 수 있고 사유는 선택이다
   const unusedInDeadline =
-    unusedRuleViolations(candidate.ticket, now).length === 0;
+    unusedRuleViolations(customerRefundCheckInfo.ticket, now).length === 0;
   if (unusedInDeadline) {
-    if (input.amount !== candidate.paidAmount) {
+    if (input.amount !== customerRefundCheckInfo.paidAmount) {
       return { eligible: false, code: 'UNUSED_TICKET_FULL_REFUND_REQUIRED' };
     }
     return { eligible: true, amount: input.amount, reason };

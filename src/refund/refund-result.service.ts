@@ -271,7 +271,7 @@ export class RefundResultService {
             storedPaymentCancel.refund.id,
             {
               payoutStatus: RefundPayoutStatus.ACTION_REQUIRED,
-              actionCode: failureCode,
+              payoutIssueCode: failureCode,
             },
           );
           await this.notifyPayoutAction(
@@ -322,7 +322,7 @@ export class RefundResultService {
                 payoutStatus,
                 paidAt: now,
                 ...(correctInternalFailure
-                  ? { actionCode: null, actionReason: null }
+                  ? { payoutIssueCode: null, payoutIssueReason: null }
                   : {}),
               }
             : amountMatches
@@ -331,7 +331,7 @@ export class RefundResultService {
                   paidAmount,
                   payoutStatus,
                   reviewRequired: true,
-                  actionCode: 'AMOUNT_MISMATCH',
+                  payoutIssueCode: 'AMOUNT_MISMATCH',
                 },
         );
         // 실제액 불일치는 운영자가 부족액·초과액을 처리해야 하므로 알린다(FR-027)
@@ -601,7 +601,7 @@ export class RefundResultService {
         payoutStatus: RefundPayoutStatus.ACTION_REQUIRED,
         paidAt: null,
         reviewRequired: true,
-        actionCode: 'PG_RESULT_CONFLICT',
+        payoutIssueCode: 'PG_RESULT_CONFLICT',
       },
     );
     // 운영자가 PG와 대사할 수 있도록 기존 확정 결과와 새 통보를 함께 남긴다

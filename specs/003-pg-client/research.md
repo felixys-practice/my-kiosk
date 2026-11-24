@@ -50,7 +50,7 @@ Joi에서 모드·환경을 검사하고 PgModule provider factory에서 구현 
 
 ## R6. 계약과 테스트 보존
 
-**결정**: PG 요청 이름은 requestPaymentCancel, 조회 이름은 inquirePaymentCancel로 통일한다. 취소 즉시 성공·비동기 콜백·조회 결과는 기존 결과 서비스에 모은다. 외부 API·상태·담당·재전송·원장 제약을 변경하지 않는다.
+**결정**: PG 요청 이름은 requestPaymentCancel, 조회 이름은 inquirePaymentCancelResult로 통일한다. 취소 즉시 성공·비동기 콜백·조회 결과는 기존 결과 서비스에 모은다. 외부 API·상태·담당·재전송·원장 제약을 변경하지 않는다.
 
 PgService 테스트는 PG_CLIENT를, 환불 E2E는 PgService를 대역으로 교체한다. 모의 취소·조회 연결은 실제 모의 구현으로 별도 검증한다. 시작 거부는 헌법 v1.6.0에 따라 실제 앱 시작을 검증한다.
 

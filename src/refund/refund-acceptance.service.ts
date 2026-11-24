@@ -55,7 +55,7 @@ export type RefundAcceptance = {
   amount: number; // 확정된 환불 금액
   payoutStatus: string;
   paymentCancelId: string | null; // 현재 PG 취소 요청, 0원 환불이면 null
-  actionCode?: string | null; // 미지급 조치 사유(전송 전 실패·PG 거절 등), 없으면 null
+  payoutIssueCode?: string | null; // 미지급 조치 사유(전송 전 실패·PG 거절 등), 없으면 null
   acceptedAt: string; // 환불 확정 시각
   terminatedAt: string; // 환불 확정에 따른 이용권 이용 종료 시각(ISO 8601)
 };
@@ -106,7 +106,7 @@ export class RefundAcceptanceService {
         const now = new Date();
         const target = await this.findLockedTarget(command.ticketId, tx);
         const decision = evaluateCustomerRefund(
-          target?.candidate ?? null,
+          target?.customerRefundCheckInfo ?? null,
           actor.userId,
           now,
         );

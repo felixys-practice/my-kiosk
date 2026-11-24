@@ -349,8 +349,8 @@ describe('환불 중단 복구 (E2E)', () => {
       cancelledAmount: issued.amount,
     });
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const originalInquire: RefundPgStub['inquirePaymentCancel'] =
-      pgStub.inquirePaymentCancel.bind(pgStub);
+    const originalInquire: RefundPgStub['inquirePaymentCancelResult'] =
+      pgStub.inquirePaymentCancelResult.bind(pgStub);
     let inquiryStarted!: () => void;
     const started = new Promise<void>((resolve) => {
       inquiryStarted = resolve;
@@ -361,7 +361,7 @@ describe('환불 중단 복구 (E2E)', () => {
     });
     let calls = 0;
     const inquirySpy = vi
-      .spyOn(pgStub, 'inquirePaymentCancel')
+      .spyOn(pgStub, 'inquirePaymentCancelResult')
       .mockImplementation(async (input) => {
         const result = await originalInquire(input);
         calls += 1;
