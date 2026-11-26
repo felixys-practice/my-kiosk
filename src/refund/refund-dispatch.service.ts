@@ -186,7 +186,10 @@ export class RefundDispatchService {
     claimToken: string,
     sentAt: Date,
     result: PgCancelSendResult,
-  ): Promise<{ payoutStatus: RefundPayoutStatus; payoutIssueCode: string | null }> {
+  ): Promise<{
+    payoutStatus: RefundPayoutStatus;
+    payoutIssueCode: string | null;
+  }> {
     await this.applySendResult(paymentCancelId, claimToken, sentAt, result);
     return this.refundRepository.findPayoutStateByPaymentCancelId(
       paymentCancelId,

@@ -26,8 +26,8 @@ export type InquiryOutcome = {
   resendResult: PgCancelSendResult['result'] | null;
 };
 
-/** 자동 조회 대상인 미확정 시도 상태 */
-const inquirableStatuses: readonly PaymentCancelStatus[] = [
+/** PG 취소 결과가 확정되지 않아 후속 조회가 필요한 PaymentCancel 상태 */
+const statusesNeedingInquiry: readonly PaymentCancelStatus[] = [
   PaymentCancelStatus.REQUESTED,
   PaymentCancelStatus.QUERY_FAILED,
 ];
@@ -299,7 +299,7 @@ export class RefundRecoveryService {
   ): Promise<InquiryOutcome | 'RECENT' | null> {
     // 1. Refund → PaymentCancel을 잠그고 조회 담당을 정한 뒤 커밋한다
     const claimToken = randomUUID();
-    const inquiryClaimResult = await this.claimForInquiry(
+    const inquiryClaimResult = await this.preparePgCancelResultCheck(
       paymentCancelId,
       claimToken,
       now,
@@ -462,14 +462,14 @@ export class RefundRecoveryService {
   }
 
   /**
-   * 조회 담당을 정한다(미확정이고 유효한 다른 담당이 없을 때만)
+   * PG 취소 결과 조회 조건을 확인하고, 조건을 충족하면 조회 담당을 기록한다.
    * @param paymentCancelId PG 취소 요청
    * @param claimToken 새 담당 토큰
    * @param now 조회 시각
    * @param manual 개별 확인이면 true. 마지막 PG 조회 이후 대기 시간이 지나지 않았으면 조회하지 않는다.
    * @returns 맡은 시도, 마지막 PG 조회 이후 대기 시간이 지나지 않았으면 RECENT, 맡지 못하면 null
    */
-  private claimForInquiry(
+  private preparePgCancelResultCheck(
     paymentCancelId: string,
     claimToken: string,
     now: Date,
@@ -492,7 +492,9 @@ export class RefundRecoveryService {
           paymentCancelId,
           tx,
         ))!;
-      if (!inquirableStatuses.includes(storedPaymentCancel.status)) return null;
+      if (!statusesNeedingInquiry.includes(storedPaymentCancel.status)) {
+        return null;
+      }
       if (
         storedPaymentCancel.claimUntil &&
         storedPaymentCancel.claimUntil > now
