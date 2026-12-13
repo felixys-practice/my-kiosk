@@ -43,6 +43,23 @@ describe('evaluateCustomerRefund', () => {
     };
   }
 
+  /**
+   * 사용 이력이 있고 소진 기한도 지난 시간권 후보를 만든다
+   * @returns 후보
+   */
+  function usedAndExpiredTimeTicket(): CustomerRefundCheckInfo {
+    return createCustomerRefundCheckInfo(
+      {},
+      {
+        type: TicketType.TIME,
+        activationDeadline: null,
+        purchasedMinutes: 600,
+        remainingMinutes: 300,
+        minuteExpireDeadline: new Date('2026-10-01T00:00:00Z'),
+      },
+    );
+  }
+
   it('본인 소유 범위 밖 이용권은 TICKET_NOT_FOUND로 판정된다', () => {
     const decision = evaluateCustomerRefund(
       createCustomerRefundCheckInfo({ ownerId: 'other-customer' }),
@@ -193,6 +210,58 @@ describe('evaluateCustomerRefund', () => {
 
       expect(decision).toMatchObject({ eligible: false, code: 'USED_TICKET' });
     });
+
+    it.each([
+      ['남은 시간', { remainingMinutes: null }],
+      ['구매 시간', { purchasedMinutes: null }],
+      [
+        '남은 시간과 구매 시간',
+        { remainingMinutes: null, purchasedMinutes: null },
+      ],
+    ])(
+      '%s이 비어 있는 시간권은 USED_TICKET으로 판정된다',
+      (_, ticketOverrides) => {
+        const ticket = timeTicket(purchasedMinutes);
+        Object.assign(ticket.ticket, ticketOverrides);
+
+        const decision = evaluateCustomerRefund(ticket, customerId, now);
+
+        expect(decision).toEqual({
+          eligible: false,
+          code: 'USED_TICKET',
+          action: 'CONTACT_SHOP',
+          violations: ['USED_TICKET'],
+        });
+      },
+    );
+
+    it('남은 시간이 구매 시간보다 많은 시간권은 USED_TICKET으로 판정된다', () => {
+      const decision = evaluateCustomerRefund(
+        timeTicket(purchasedMinutes + 1),
+        customerId,
+        now,
+      );
+
+      expect(decision).toEqual({
+        eligible: false,
+        code: 'USED_TICKET',
+        action: 'CONTACT_SHOP',
+        violations: ['USED_TICKET'],
+      });
+    });
+
+    it('소진 기한이 비어 있는 미사용 시간권은 기한 초과 없이 환불 가능하다', () => {
+      const ticket = timeTicket(purchasedMinutes);
+      ticket.ticket.minuteExpireDeadline = null;
+
+      const decision = evaluateCustomerRefund(
+        ticket,
+        customerId,
+        new Date('2099-01-01T00:00:00Z'),
+      );
+
+      expect(decision).toEqual({ eligible: true, amount: 10000 });
+    });
   });
   it('결제 미완료와 사용 이력이 함께 있으면 PAYMENT_NOT_COMPLETED가 먼저 판정된다', () => {
     const decision = evaluateCustomerRefund(
@@ -229,6 +298,16 @@ describe('evaluateCustomerRefund', () => {
   describe('정기권 활성화 기한', () => {
     const activationDeadline = new Date('2026-11-27T12:00:00.000Z');
 
+    it('활성화 기한이 비어 있는 활성화 전 정기권은 기한 초과 없이 환불 가능하다', () => {
+      const decision = evaluateCustomerRefund(
+        createCustomerRefundCheckInfo({}, { activationDeadline: null }),
+        customerId,
+        new Date('2099-01-01T00:00:00Z'),
+      );
+
+      expect(decision).toEqual({ eligible: true, amount: 10000 });
+    });
+
     it('신청 시각이 활성화 기한과 같으면 기한 안으로 허용된다', () => {
       const decision = evaluateCustomerRefund(
         createCustomerRefundCheckInfo({}, { activationDeadline }),
@@ -252,21 +331,7 @@ describe('evaluateCustomerRefund', () => {
       });
     });
   });
-  it('사용 이력과 기한 초과가 함께 있으면 USED_TICKET이 먼저 판정된다', () => {
-    const activationDeadline = new Date('2026-10-01T00:00:00Z');
-
-    const decision = evaluateCustomerRefund(
-      createCustomerRefundCheckInfo(
-        {},
-        { activatedAt: new Date('2026-09-20T09:00:00Z'), activationDeadline },
-      ),
-      customerId,
-      now,
-    );
-
-    expect(decision).toMatchObject({ eligible: false, code: 'USED_TICKET' });
-  });
-  it('가능 조건 거절 결과에 매장 문의 안내(CONTACT_SHOP)와 위반 사유 목록이 담긴다', () => {
+  it('활성화한 정기권은 활성화 기한이 지나도 EXPIRED_TICKET 없이 USED_TICKET만 판정된다', () => {
     const decision = evaluateCustomerRefund(
       createCustomerRefundCheckInfo(
         {},
@@ -275,6 +340,29 @@ describe('evaluateCustomerRefund', () => {
           activationDeadline: new Date('2026-10-01T00:00:00Z'),
         },
       ),
+      customerId,
+      now,
+    );
+
+    expect(decision).toEqual({
+      eligible: false,
+      code: 'USED_TICKET',
+      action: 'CONTACT_SHOP',
+      violations: ['USED_TICKET'],
+    });
+  });
+  it('사용 이력과 기한 초과가 함께 있으면 USED_TICKET이 먼저 판정된다', () => {
+    const decision = evaluateCustomerRefund(
+      usedAndExpiredTimeTicket(),
+      customerId,
+      now,
+    );
+
+    expect(decision).toMatchObject({ eligible: false, code: 'USED_TICKET' });
+  });
+  it('가능 조건 거절 결과에 매장 문의 안내(CONTACT_SHOP)와 위반 사유 목록이 담긴다', () => {
+    const decision = evaluateCustomerRefund(
+      usedAndExpiredTimeTicket(),
       customerId,
       now,
     );

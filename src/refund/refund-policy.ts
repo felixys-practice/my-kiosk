@@ -151,7 +151,7 @@ function isUnused(ticket: CustomerRefundCheckInfo['ticket']): boolean {
 
 /**
  * 미사용 환불 기한을 고른다
- * - 정기권: 활성화 기한(activationDeadline)
+ * - 정기권: 활성화 전이면 활성화 기한(activationDeadline), 활성화 후면 기한 없음
  * - 시간권: 소진 기한(minuteExpireDeadline)
  * @param ticket 이용권
  * @returns 기한, 없으면 null
@@ -161,7 +161,8 @@ function unusedDeadlineOf(
 ): Date | null {
   switch (ticket.type) {
     case TicketType.PERIOD:
-      return ticket.activationDeadline;
+      // 활성화 기한은 활성화를 마쳐야 하는 기한이라 활성화한 뒤에는 적용하지 않는다
+      return ticket.activatedAt === null ? ticket.activationDeadline : null;
     case TicketType.TIME:
       return ticket.minuteExpireDeadline;
   }
