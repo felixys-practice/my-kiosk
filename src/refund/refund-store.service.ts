@@ -92,7 +92,7 @@ export class RefundStoreService {
         // 요청 매장의 주문이 아닌 이용권은 다른 매장에 있더라도 드러내지 않고 찾을 수 없음으로 본다
         const inShop = target !== null && target.shopId === shopId;
         const decision = evaluateStoreRefund(
-          inShop ? target.candidate : null,
+          inShop ? target.customerRefundCheckInfo : null,
           { amount: command.amount, reason: command.reason },
           now,
         );
@@ -106,14 +106,14 @@ export class RefundStoreService {
         }
         // 지금 이용 중이면 퇴실 동의가 있어야 한다(금액·사유 검증은 이미 끝났으므로 거절해도 퇴실하지 않음)
         if (
-          target!.candidate.ticket.inUse &&
+          target!.customerRefundCheckInfo.ticket.inUse &&
           command.consentToEndSession !== true
         ) {
           throw new TicketInUseError();
         }
         // 모든 검증을 통과했으므로 이용 중이면 퇴실시킨다(기존 퇴실 규칙: 시간권은 퇴실 시각까지 사용 시간 차감)
         let endedSessionId: string | undefined;
-        if (target!.candidate.ticket.inUse) {
+        if (target!.customerRefundCheckInfo.ticket.inUse) {
           endedSessionId = target!.lockTargets.usageSessionIds[0];
           const ended = await this.sessionLifecycleService.endSession(
             endedSessionId,

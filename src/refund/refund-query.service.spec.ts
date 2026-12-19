@@ -21,8 +21,8 @@ function refundRow(overrides: Partial<RefundQueryRow> = {}): RefundQueryRow {
     payoutStatus: 'PENDING',
     payoutMethod: 'PG',
     reviewRequired: false,
-    actionCode: null,
-    actionReason: null,
+    payoutIssueCode: null,
+    payoutIssueReason: null,
     requestedAt: at,
     acceptedAt: at,
     terminatedAt: at,
@@ -84,8 +84,8 @@ describe('환불 조회', () => {
   it('U247 원본 오류·증빙·검토 사유는 운영자에게만 제공하고 고객·점주에는 조치 안내를 제공한다', async () => {
     const privateValue = '비공개 운영 원문';
     const row = refundRow({
-      actionCode: 'PG_REJECTED',
-      actionReason: privateValue,
+      payoutIssueCode: 'PG_REJECTED',
+      payoutIssueReason: privateValue,
       reviewReason: privateValue,
       reviewEvidenceReference: privateValue,
       paymentCancels: [
@@ -123,7 +123,7 @@ describe('환불 조회', () => {
       'refund',
     );
     expect(manager).toMatchObject({
-      actionReason: privateValue,
+      payoutIssueReason: privateValue,
       reviewReason: privateValue,
       reviewEvidenceReference: privateValue,
       attempts: [
@@ -148,7 +148,7 @@ describe('환불 조회', () => {
     ]) {
       const detail = await service.detail(actor, 'refund');
       const list = await service.byMe(actor);
-      expect(detail.actionReason).toEqual(expect.any(String));
+      expect(detail.payoutIssueReason).toEqual(expect.any(String));
       expect(JSON.stringify({ detail, list })).not.toContain(privateValue);
     }
   });

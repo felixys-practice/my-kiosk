@@ -1,0 +1,1 @@
+SELECT * FROM refund_idempotency_records;

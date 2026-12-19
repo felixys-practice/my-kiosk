@@ -1,0 +1,78 @@
+=== MEMORY ===
+--- now.md ---
+
+## 00:10 | feature/pg-client
+002-refund-completion US1 추적표(traceability-us1.md, 규칙 29개)를 과잉으로 판단해 삭제하고, 발견 사항을 review/findings.md로 이관(테스트 없음 R1-13/14/18, 결정 R1-20, 정독 X3/X4, 린트 7건, 문서 4곳)했으며 간결 보고 피드백을 메모리에 저장.
+## 00:13 | feature/pg-client
+US2(개발 환경 모의 취소·조회) 구현을 정적으로 검토해 보고서를 작성했고, 모의 PG 단위 테스트 66건 통과를 확인했으며(E2E는 DB 필요로 미실행), 운영 모의 금지가 `NODE_ENV` 명시값에만 의존하는 설계 위험(`validation.schema.ts:65-67,123`)과 `refund-query.service.ts:49`의 미커밋 `console.log(actor)` 잔존을 지적했다.
+## 00:19 | feature/pg-client
+`review/findings.md` 위치 열 F-01~F-09를 상대경로 MD 링크(`#L147`, `#L163-L164`, F-08은 파일 링크만)로 변환했고, `.ts` 경로가 미링크인 원인은 VS Code 백틱 코드스팬 기본 동작 + 확장 추정(obsidian-md-vsc/comment-doc-links, 미검증)으로 설명, 사용자가 링크 열림 확인.
+## 14:55 | feature/pg-client
+`c67d04d`, `3a34326`, `443cc7c` 커밋 완료; `PG_MODE` 설정·검증 7개 파일을 네 번째 항목으로 커밋하도록 승인받아 진행 중이며 완료 여부는 아직 확인되지 않음.
+--- recent.md ---
+# Recent
+
+## 2026-11-25
+my-kiosk 환불 claimToken 멱등성·리스 검토: 리스 만료 후에도 요청 fingerprint가 다르면 인계를 거부하고, 완료 행은 IN_PROGRESS 조건으로 PG 응답 덮어쓰기를 차단하며, claimToken 불일치 시 이전 실행 결과를 폐기함을 확인. 환불 지급 필드·PG 조회명·Prisma DBML·시나리오 문서/SQL 커밋, recovery 상태 변수명 정리(statusesNeedingInquiry), UNKNOWN 개별 사유 미저장(API·로그로 특정 불가) 확인. 환불 비즈니스 정책 v0.5 통합(지급 예약, 거래 ID 중복 방지, 승인액 불일치 시 이용권 미발급·PG 취소), 강제 폐기 판정은 미결. 미완료: 테스트·푸시·Scalar 검증, 독립 재검수·런타임 검증.
+
+## 2026-11-26
+my-kiosk 002-refund US7 PG 콜백 서명 인증(HMAC-SHA256, ±300s) 구현 완료, Codex 2차 검토 통과(1dd2d5a), 단위 574·E2E 160 green; US8 착수 전 중단. 환불 정책서 중복·코드 불일치 정리 후 Payout 모듈·Prisma 스키마·정책 초안을 feature/refund-settlement-integration에 2커밋 분리 저장, src tsc 통과. 003-pg-client 정합성 점검에서 개선 7건(HIGH 1) 도출(파일 미수정); US2 모의 PG 설계 검토 중 NODE_ENV 기본값(development)으로 운영 모의 금지 우회 위험 식별. 19:18 3분할 커밋안 승인, 23:46 자동검증 통과(879건, 실패 0)로 0단계 완료, 1단계 정책→코드 대응표 방식 합의(미확정).
+
+## Identity Candidates
+- IDENTITY CANDIDATE: RefundLock, partial indexes, state enums and PgCancelInquiryResult underpin concurrency, idempotency, cumulative validation and audit trails.
+- IDENTITY CANDIDATE: Append-only Ledger, PaymentCancel first-write guard and separate settlement batches/realtime queries.
+--- archive.md ---
+# Archive
+
+## Week of 2026-11-16
+
+PG calls follow lock release, claim tokens block stale writes, and reviewRequired preserves ACTION_REQUIRED. Invalid IDs map to UNKNOWN/QUERY_ERROR, callbacks use stored cancellation IDs, and positive refunds require sendClaim metadata plus pg-check resend and payout guards. Recovery updates existing cancellations, commits financial effects atomically, and resumes inquiries without resending. Updated Vitest/TDD and startup/transition rules, added PG DI/stub/simulator, required PG_MODE, blocked prod simulation, and masked secrets. Passed 666+213 baseline, 17 PG-client and 95 env tests, with type/lint checks passing for client/env. Env commit approval, PG wiring/legacy cleanup/refund logic, transition review, MANUAL→PG, cumulative validation and lease recovery pending. Mermaid pinning unsupported, so converted POST /refund to SequenceDiagram.org with scroll overlay.
+
+## Week of 2026-11-09
+
+Local idempotency/Vitest commits, conflicts resolved, 95 migrations reset, 601+200 passed with lint failures. Dirty tree blocked PR despite passing mocks. Backup/TOCTOU/retry pending.
+
+## Week of 2026-11-02
+
+REVOKED→409, leases/lock order/stale guards, PG recovery separation. 92 QS, 601+200 passed with doubles. Actual PG/dev/predeploy/concurrency pending.
+
+## Week of 2026-10-26
+
+Policy pushed, impl local, 92 acceptance/266 unit cases, locking mutants/reviews/Prisma 7.9.0 verified.
+
+## Week of 2026-10-19
+
+Dashboard/refund docs complete, Payout/Ledger local, PRs #4–#7 merged, eight bugs pending.
+
+## Week of 2026-10-05
+
+Ledger/SettlementBatch/RefundLock and UI specs finalized, PG recovery/build passed.
+
+## Week of 2026-09-07
+
+TicketPause E2E 10/10, SessionLifecycle SSoT.
+
+## Week of 2026-08-31
+
+RefundLock token/stale/concurrency fixes, integration/deploy progress.
+
+## Week of 2026-08-25
+
+RTR/PaymentCancel-first API, auth/Joi/CQRS.
+
+## Week of 2026-08-18
+
+PaymentCancelItem N:M/indexes/idempotency, cumulative validation gaps.
+
+## Week of 2026-08-04
+
+Order TX/errors/schema, nine Raw SQL patterns.
+
+## Week of 2026-07-28
+
+Error infra/plural controllers/TS strict/seats.
+
+## Week of 2026-07-21
+
+NestJS/Prisma-PG, settlement TX/backoff.
+

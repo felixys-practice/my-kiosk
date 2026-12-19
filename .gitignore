@@ -62,3 +62,12 @@ AGENTS.md
 .claude
 TEMP.md
 .agents/skills/speckit-*/
+# 검수 코드 지도(로컬 전용: 저장소 절대 경로 포함)
+specs/**/review/*-code-map.html
+docs/**/review/*-code-map.html
+check-logics
+.agents
+.codex
+/docs/diagrams/*
+/docs/learning/*
+/docs/review-maps/*

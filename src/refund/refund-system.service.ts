@@ -75,7 +75,7 @@ export class RefundSystemService {
         orderId: target.orderId,
         shopId: target.shopId,
         source: RefundSource.SYSTEM,
-        amount: target.candidate.paidAmount,
+        amount: target.customerRefundCheckInfo.paidAmount,
         requestedById: null,
         now: input.now,
       },
