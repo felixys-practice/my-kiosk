@@ -1,5 +1,8 @@
 # Archive
 
+## Week of 2026-12-14
+approval-review 스킬을 0~8절로 개편하고 E2E 일치 기준을 정함. review-steps 템플릿 3종을 개편하고 용어를 "E2E 결과 확인", "변이 테스트"로 바꿈. my-kiosk 환불 검수 C-01~C-04를 완료했고, C-02 린트 112건과 C-04 E2E 35개 중 R-60 실패를 결함으로 기록함. 환불 흐름에서 DB TX 확정과 PG 취소를 분리하고 중복 지급 방지 3장치를 정리함; R-37 가드는 미확인. Redis IdempotencyInterceptor 미사용을 확인하고 DB 멱등 기록 전환 검토를 시작함.
+
 ## Week of 2026-12-07
 R-16 확인, 수업 3·정책 STE·E2E 규칙 작성. 환불 흐름 분석과 중복 지급 방지 3장치 정리, 환불 검수 문서 체계와 Q1~Q9 결정 확정. flightdeck·diagram-design·lot-map 설치, textfold 보류, my-kiosk 중복 gortex hook 7개 삭제. C-02 eslint 112건 보류, C-04 E2E 35개 중 R-60 실패. E2E 177건 미실행, R-37 미해결.
 
