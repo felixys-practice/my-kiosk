@@ -1,3 +1,5 @@
 
-## 14:23 | felix-y-s/feature/payment
-결제 설계 grilling(Q1~Q24)을 마치고 `docs/결제_설계.md` v0.4를 미커밋으로 작성, 잠금 순서 주문→결제→좌석→선점, 선점 지연 해제, `Ledger.paymentId` unique, 코드 차이 부록 A(A-01~A-16) 포함, speckit 미사용.
+## 14:31 | felix-y-s/feature/payment
+`docs/결제_설계.md` v0.5 개정: "확정" 용어를 선점 활성화·판정·종결로 분리, `GLOSSARY.md` 신설, R-05 위험 추가, 키오스크 polling 중단 규칙, ADR 0001·0002 작성 (커밋 보류)
+## 14:45 | felix-y-s/feature/payment
+결제 설계 v0.5 기준 archify 다이어그램 3종을 만들었다: 상태 전이(`lifecycle-payment-20261220-143202`, 경로별 재작도 `lifecycle-payment-by-trigger-20261220-143753`에서 T2·T4·T5·T6 분리), 시퀀스(`sequence-payment-channels-20261220-144104`, POST·GET·콜백·대사 4구간), 상태값 전→후 메모 보강 착수(좌석 enum 확인 중).
