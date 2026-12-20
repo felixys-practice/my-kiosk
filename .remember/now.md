@@ -1,3 +1,3 @@
 
-## 20:51 | felix-y-s/feature/payment
-`docs/결제_설계.md` v0.2 검토 15건을 설계 세션(orca f0211c)과 주고받아 v0.3을 거쳐 v0.4로 합의했고, v0.4는 미커밋·미검토 상태로 선점은 만료로만 해제, 잠금 순서 주문→결제→좌석→선점, 코드 결함 A-01(지연 해제) 포함 부록 A 16건을 정리했다.
+## 14:23 | felix-y-s/feature/payment
+결제 설계 grilling(Q1~Q24)을 마치고 `docs/결제_설계.md` v0.4를 미커밋으로 작성, 잠금 순서 주문→결제→좌석→선점, 선점 지연 해제, `Ledger.paymentId` unique, 코드 차이 부록 A(A-01~A-16) 포함, speckit 미사용.
