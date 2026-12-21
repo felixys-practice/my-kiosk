@@ -1,5 +1,5 @@
 
-## 19:36 | felix-y-s/feature/payment
-결제 grilling 완료(Q1~Q24), `docs/결제_설계.md` v0.6 작성(검토 22건 반영, 잠금 순서 주문→결제→좌석→선점, 부록 A 코드 차이 A-01~A-17), `GLOSSARY.md` 용어 정리, 미커밋.
-## 20:40 | felix-y-s/feature/payment
-`docs/결제_설계.md` v0.3→v0.5 작성(f0211c 세션과 협의, 잠금 순서 주문→결제→좌석→선점, 선점 지연 해제, R-05, 폴링 중단 원칙, "확정"→판정·종결 정리), `GLOSSARY.md`·`docs/adr/0001,0002` 신규, archify 상태 전이·시퀀스·프로세스·매트릭스 다이어그램 작성, 미커밋.
+## 20:42 | felix-y-s/feature/payment
+결제 grilling으로 설계 결정 Q1~Q24를 확정하고 `docs/결제_설계.md` v0.6(검수 질문 9개)과 `GLOSSARY.md`를 작성했으며, matt-pocock setup으로 `CLAUDE.md`와 `docs/agents/` 3파일을 작성했고, GitHub 라벨 4개 생성과 이슈 생성은 미실행.
+## 21:36 | felix-y-s/feature/payment
+결제 설계서 v0.2→v0.5를 Orca f0211c 세션과 교차 검토해 잠금 순서·선점 만료 규칙을 확정했고, `GLOSSARY.md`·`docs/adr/0001,0002`를 작성했으며, archify로 상태 전이·시퀀스·상태 매트릭스 다이어그램을 생성했고, 커밋은 미실행.
