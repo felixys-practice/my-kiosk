@@ -32,7 +32,7 @@ export class PaymentPgStub implements PaymentPgGateway {
 
   private plan: Planned[] = [];
   private delayMs = 0;
-  private pending: Promise<void> | undefined;
+  private responseGate: Promise<void> | undefined;
 
   /**
    * 다음 승인 요청들의 응답을 순서대로 정한다
@@ -72,7 +72,7 @@ export class PaymentPgStub implements PaymentPgGateway {
    */
   holdResponses(): () => void {
     let release!: () => void;
-    this.pending = new Promise<void>((resolve) => (release = resolve));
+    this.responseGate = new Promise<void>((resolve) => (release = resolve));
     return release;
   }
 
@@ -81,7 +81,7 @@ export class PaymentPgStub implements PaymentPgGateway {
   ): Promise<PaymentApprovalResult> {
     this.approvalCalls.push({ ...request, calledAt: new Date() });
     const planned = this.plan.shift();
-    if (this.pending) await this.pending;
+    if (this.responseGate) await this.responseGate;
     if (this.delayMs > 0) {
       await new Promise<void>((resolve) => setTimeout(resolve, this.delayMs));
     }
@@ -95,6 +95,6 @@ export class PaymentPgStub implements PaymentPgGateway {
     this.approvalCalls.length = 0;
     this.plan = [];
     this.delayMs = 0;
-    this.pending = undefined;
+    this.responseGate = undefined;
   }
 }

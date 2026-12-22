@@ -3,8 +3,9 @@ import request from 'supertest';
 
 // 시간 초과 시나리오가 오래 기다리지 않게 PG 응답 제한을 1초로 줄인다. AppModule import 전에 넣어야 설정에 반영된다
 const pgTimeoutSeconds = vi.hoisted(() => {
-  process.env.PAYMENT_PG_TIMEOUT_SECONDS = '1';
-  return 1;
+  const seconds = 1;
+  process.env.PAYMENT_PG_TIMEOUT_SECONDS = String(seconds);
+  return seconds;
 });
 import { PaymentStatus } from '@prisma/client';
 import {
@@ -173,7 +174,9 @@ describe('결제 요청 (E2E)', () => {
 
     const { paymentId } = await requestPayment();
 
-    expect((await getPayment(paymentId)).status).toBe(PaymentStatus.REQUESTED);
+    const payment = await getPayment(paymentId);
+    expect(payment.status).toBe(PaymentStatus.REQUESTED);
+    expect(payment.pgTransactionId).toBe('PG-APPROVED-1');
   });
 
   it('접수 응답에 PG 거래 ID가 있으면 기록하고, 없으면 비워 둔다', async () => {

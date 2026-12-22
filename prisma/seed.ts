@@ -706,7 +706,7 @@ async function main() {
     createdAt: subDays(now, 12),
   });
 
-  // 3) 결제 요청중(REQUESTED) - 정기권(홍대) 단일 상품 - user2, PG 결과 불명으로 대사 대기
+  // 3) 결제 요청중(REQUESTED) - 정기권(홍대) 단일 상품 - user2, 승인 결과 대기
   const order3 = await createOrderWithRelations({
     userId: USER.user2,
     shopId: SHOP.hongdae,
@@ -1218,7 +1218,7 @@ async function main() {
   });
 
   console.log(
-    'Order/OrderItem/Payment 생성 완료: 23건 (PENDING/REQUESTED/SUCCESS/FAILED/CANCELLED 전 상태 커버, order당 payment 다건(재시도 체인) 3건 포함, 결제 미시도(payment 0건) 1건 포함)',
+    'Order/OrderItem/Payment 생성 완료: 23건 (REQUESTED/SUCCESS/FAILED/CANCELLED 상태 커버, order당 payment 다건(재시도 체인) 3건 포함, 결제 미시도(payment 0건) 1건 포함)',
   );
 
   // 환불 사례는 현재 계약을 사용하는 환불 E2E 컨텍스트에서 생성한다.
