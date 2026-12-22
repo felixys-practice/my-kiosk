@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { PaymentRepository } from './payment.repository';
 import { PgPayload, PeriodPaymentData, TimePaymentData } from './payment.types';
 import { PaymentNotFoundError, PaymentAlreadyClosedError } from './errors';
@@ -19,15 +19,10 @@ import { RefundStorageUnavailableError } from 'src/refund/errors';
 import { isDomainError } from 'src/common/errors';
 import type { PendingSend } from 'src/refund/refund-acceptance.service';
 import { PrismaService } from 'src/prisma/prisma.service';
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-const requestVan = async (paymentId: string) => {
-  if (Math.random() < 0.3) {
-    await sleep(100);
-  }
-  return { pgTransactionId: paymentId };
-};
+import {
+  PAYMENT_PG_GATEWAY,
+  type PaymentPgGateway,
+} from 'src/pg/payment-pg.gateway';
 
 @Injectable()
 export class PaymentService {
@@ -38,6 +33,8 @@ export class PaymentService {
     private readonly seatAssignmentService: SeatAssignmentService,
     private readonly transactionLogger: TransactionLoggerService,
     private readonly refundSystemService: RefundSystemService,
+    @Inject(PAYMENT_PG_GATEWAY)
+    private readonly paymentPgGateway: PaymentPgGateway,
   ) {}
 
   // 조회
@@ -67,7 +64,10 @@ export class PaymentService {
 
     try {
       // step 2. van사에 승인 요청
-      const { pgTransactionId } = await requestVan(payment.id);
+      const { pgTransactionId } = await this.paymentPgGateway.requestApproval({
+        paymentId: payment.id,
+        amount: payment.amount,
+      });
 
       // step 3. payment 요청 성공 상태 업데이트
       await this.paymentRepository.requestedPayment(
