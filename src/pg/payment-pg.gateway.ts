@@ -14,10 +14,7 @@ export type PaymentApprovalAccepted = {
  * - E2E는 이 토큰만 테스트 대역(test/helpers/payment-pg.stub.ts)으로 바꾼다
  */
 export interface PaymentPgGateway {
-  /**
-   * PG에 결제 승인을 요청한다
-   * @throws 접수 응답을 받지 못했을 때
-   */
+  /** PG에 결제 승인을 요청한다 */
   requestApproval(
     request: PaymentApprovalRequest,
   ): Promise<PaymentApprovalAccepted>;

@@ -11,7 +11,7 @@ import {
  * - PG 거래 ID는 결제 식별자를 그대로 쓴다
  */
 @Injectable()
-export class MockPaymentPgGateway implements PaymentPgGateway {
+export class SimulatedPaymentPgGateway implements PaymentPgGateway {
   async requestApproval(
     request: PaymentApprovalRequest,
   ): Promise<PaymentApprovalAccepted> {

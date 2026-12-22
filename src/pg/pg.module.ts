@@ -7,7 +7,7 @@ import {
 import { LoggerModule } from 'src/logger/logger.module';
 import { REFUND_PG_GATEWAY } from './refund-pg.gateway';
 import { PAYMENT_PG_GATEWAY } from './payment-pg.gateway';
-import { MockPaymentPgGateway } from './mock-payment-pg.gateway';
+import { SimulatedPaymentPgGateway } from './simulated-payment-pg.gateway';
 
 @Module({
   imports: [LoggerModule],
@@ -18,7 +18,7 @@ import { MockPaymentPgGateway } from './mock-payment-pg.gateway';
     // 환불 PG 취소 포트. E2E는 이 토큰만 테스트 대역으로 바꾼다
     { provide: REFUND_PG_GATEWAY, useExisting: PgService },
     // 결제 PG 승인 포트. 실제 PG 연동 전에는 모의 승인을 쓴다. E2E는 이 토큰만 테스트 대역으로 바꾼다
-    { provide: PAYMENT_PG_GATEWAY, useClass: MockPaymentPgGateway },
+    { provide: PAYMENT_PG_GATEWAY, useClass: SimulatedPaymentPgGateway },
   ],
   exports: [PgService, REFUND_PG_GATEWAY, PAYMENT_PG_GATEWAY],
 })
