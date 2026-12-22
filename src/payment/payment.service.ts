@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { PaymentRepository } from './payment.repository';
 import { PgPayload, PeriodPaymentData, TimePaymentData } from './payment.types';
 import { PaymentNotFoundError, PaymentAlreadyClosedError } from './errors';
@@ -21,6 +22,7 @@ import type { PendingSend } from 'src/refund/refund-acceptance.service';
 import { PrismaService } from 'src/prisma/prisma.service';
 import {
   PAYMENT_PG_GATEWAY,
+  type PaymentApprovalResult,
   type PaymentPgGateway,
 } from 'src/pg/payment-pg.gateway';
 
@@ -35,6 +37,7 @@ export class PaymentService {
     private readonly refundSystemService: RefundSystemService,
     @Inject(PAYMENT_PG_GATEWAY)
     private readonly paymentPgGateway: PaymentPgGateway,
+    private readonly configService: ConfigService,
   ) {}
 
   // 조회
@@ -62,27 +65,78 @@ export class PaymentService {
       new Date(),
     );
 
-    try {
-      // step 2. van사에 승인 요청
-      const { pgTransactionId } = await this.paymentPgGateway.requestApproval({
-        paymentId: payment.id,
-        amount: payment.amount,
-      });
+    const approval = await this.requestApproval(payment.id, payment.amount);
+    await this.applyApprovalResponse(payment.id, approval);
+    return { paymentId: payment.id };
+  }
 
-      // step 3. payment 요청 성공 상태 업데이트
-      await this.paymentRepository.requestedPayment(
-        payment.id,
-        pgTransactionId,
+  /**
+   * PG에 승인을 요청한다
+   * - 응답 대신 난 오류와 응답 제한 시간 초과는 PG가 요청을 받았는지 알 수 없으므로 결과 불명이다 (ADR-0001)
+   * @param paymentId 결제 ID(PG 주문 번호)
+   * @param amount 결제 금액
+   * @returns PG 즉시 응답 분류
+   */
+  private async requestApproval(
+    paymentId: string,
+    amount: number,
+  ): Promise<PaymentApprovalResult> {
+    const timeoutMs =
+      this.configService.get<number>('payment.pgTimeoutSeconds')! * 1000;
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<PaymentApprovalResult>((resolve) => {
+      timer = setTimeout(
+        () =>
+          resolve({ result: 'UNKNOWN', reason: 'PG 승인 요청 응답 시간 초과' }),
+        timeoutMs,
       );
-      return { paymentId: payment.id };
+    });
+    try {
+      return await Promise.race([
+        this.paymentPgGateway.requestApproval({ paymentId, amount }),
+        timeout,
+      ]);
     } catch (error) {
-      let errorMessage = 'van사 결재 승인 요청 중 에러 발생';
-      if (error instanceof Error) {
-        errorMessage = error.message;
-      }
-      // step 3. payment 요청 싪패 상태 업데이트
-      await this.paymentRepository.failedPayment(payment.id, errorMessage);
-      throw Error;
+      return {
+        result: 'UNKNOWN',
+        reason: `PG 승인 요청 오류: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * PG 승인 요청의 즉시 응답을 결제에 반영한다 (결제 설계 5-1 표)
+   * - 접수·승인: 상태는 그대로 두고 PG 거래 ID가 있으면 기록한다. 종결은 콜백과 대사가 한다
+   * - 즉시 거절·보내기 전 실패: T2
+   * - 결과 불명: 아무것도 바꾸지 않는다 (P-INV-06)
+   * @param paymentId 결제 ID
+   * @param approval PG 즉시 응답 분류
+   */
+  private async applyApprovalResponse(
+    paymentId: string,
+    approval: PaymentApprovalResult,
+  ): Promise<void> {
+    switch (approval.result) {
+      case 'ACCEPTED':
+      case 'APPROVED':
+        if (approval.pgTransactionId) {
+          await this.paymentRepository.recordPgTransactionId(
+            paymentId,
+            approval.pgTransactionId,
+          );
+        }
+        return;
+      case 'REJECTED':
+      case 'NOT_SENT':
+        await this.paymentRepository.failRequestedPayment(
+          paymentId,
+          approval.reason,
+        );
+        return;
+      case 'UNKNOWN':
+        return;
     }
   }
 

@@ -77,6 +77,12 @@ export default () => {
       holdMinutes: parseInt(process.env.SEAT_HOLD_MINUTES || '10', 10),
     },
 
+    // 결제 설정 (결제 설계 7장)
+    payment: {
+      // PG 승인 요청 응답 제한(초). 넘기면 결과 불명으로 본다
+      pgTimeoutSeconds: refundEnv.PAYMENT_PG_TIMEOUT_SECONDS,
+    },
+
     // 환불 PG 요청·조회·복구 설정 (API 계약 §8 운영 설정)
     // 기본값과 숫자 해석은 검증 스키마(validation.schema.ts)의 결과를 그대로 쓴다
     refund: {

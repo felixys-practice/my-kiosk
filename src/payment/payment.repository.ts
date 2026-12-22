@@ -52,7 +52,7 @@ export class PaymentRepository {
       return await tx.payment.create({
         data: {
           type: PaymentType.CARD,
-          status: PaymentStatus.PENDING,
+          status: PaymentStatus.REQUESTED,
           amount: order.totalAmount,
           orderId,
           van,
@@ -62,13 +62,31 @@ export class PaymentRepository {
     });
   }
 
-  async requestedPayment(paymentId: string, pgTransactionId: string) {
-    return await this.prisma.payment.update({
+  /**
+   * PG가 접수 응답에 준 PG 거래 ID를 기록한다
+   * @param paymentId 결제 ID
+   * @param pgTransactionId PG 거래 ID
+   */
+  async recordPgTransactionId(
+    paymentId: string,
+    pgTransactionId: string,
+  ): Promise<void> {
+    await this.prisma.payment.update({
       where: { id: paymentId },
-      data: {
-        status: PaymentStatus.REQUESTED,
-        pgTransactionId,
-      },
+      data: { pgTransactionId },
+    });
+  }
+
+  /**
+   * 승인 요청 중(REQUESTED)인 결제만 실패(FAILED)로 바꾼다 (T2)
+   * - 그사이 콜백이 먼저 종결했으면 아무것도 바꾸지 않는다 (P-INV-03)
+   * @param paymentId 결제 ID
+   * @param reason 실패 사유
+   */
+  async failRequestedPayment(paymentId: string, reason: string): Promise<void> {
+    await this.prisma.payment.updateMany({
+      where: { id: paymentId, status: PaymentStatus.REQUESTED },
+      data: { status: PaymentStatus.FAILED, reason },
     });
   }
 

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
-  PaymentApprovalAccepted,
   PaymentApprovalRequest,
+  PaymentApprovalResult,
   PaymentPgGateway,
 } from './payment-pg.gateway';
 
@@ -14,10 +14,10 @@ import {
 export class SimulatedPaymentPgGateway implements PaymentPgGateway {
   async requestApproval(
     request: PaymentApprovalRequest,
-  ): Promise<PaymentApprovalAccepted> {
+  ): Promise<PaymentApprovalResult> {
     if (Math.random() < 0.3) {
       await new Promise<void>((resolve) => setTimeout(resolve, 100));
     }
-    return { pgTransactionId: request.paymentId };
+    return { result: 'ACCEPTED', pgTransactionId: request.paymentId };
   }
 }

@@ -86,6 +86,9 @@ export const validationSchema = Joi.object({
   // 좌석
   SEAT_HOLD_MINUTES: Joi.number().integer().min(1).default(10), // 고정석 선점 유효시간(분), 기본값 10분
 
+  // 결제 (결제 설계 7장)
+  PAYMENT_PG_TIMEOUT_SECONDS: Joi.number().integer().min(1).default(10), // PG 승인 요청 응답 제한(초)
+
   // 환불 PG 요청·조회·복구 (API 계약 §8 운영 설정)
   REFUND_RESULT_WAIT_SECONDS: Joi.number().integer().min(1).default(60), // 응답 없는 PG 취소 요청의 최초 조회 대기(초)
   REFUND_SWEEP_INTERVAL_SECONDS: Joi.number().integer().min(1).default(5), // 전송·조회 예정 작업 탐색 주기(초)

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/unbound-method -- Vitest 목(mock) 메서드를 expect로 검증할 때 생기는 오탐 */
 import { vi, type Mocked } from 'vitest';
+import { ConfigService } from '@nestjs/config';
 import {
   PaymentStatus,
   SeatReleaseReason,
@@ -90,7 +91,8 @@ describe('PaymentService', () => {
         approvedAmount: null,
       }),
       createPayment: vi.fn().mockResolvedValue({ id: 'payment-1' }),
-      requestedPayment: vi.fn(),
+      recordPgTransactionId: vi.fn(),
+      failRequestedPayment: vi.fn(),
     } as unknown as Mocked<PaymentRepository>;
     orderItemRepository = {
       getOrderItem: vi.fn().mockResolvedValue([fixedItem, freeItem]),
@@ -130,6 +132,7 @@ describe('PaymentService', () => {
       transactionLogger,
       refundSystemService,
       paymentPgGateway,
+      { get: () => 10 } as unknown as ConfigService,
     );
   });
 

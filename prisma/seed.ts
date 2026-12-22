@@ -706,7 +706,7 @@ async function main() {
     createdAt: subDays(now, 12),
   });
 
-  // 3) 결제 대기중(PENDING) - 정기권(홍대) 단일 상품 - user2, 현금 결제 요청 전
+  // 3) 결제 요청중(REQUESTED) - 정기권(홍대) 단일 상품 - user2, PG 결과 불명으로 대사 대기
   const order3 = await createOrderWithRelations({
     userId: USER.user2,
     shopId: SHOP.hongdae,
@@ -721,7 +721,7 @@ async function main() {
       },
     ],
     paymentType: PaymentType.CASH,
-    paymentStatus: PaymentStatus.PENDING,
+    paymentStatus: PaymentStatus.REQUESTED,
     createdAt: subHours(now, 2),
   });
 
@@ -873,7 +873,7 @@ async function main() {
     createdAt: subDays(now, 25),
   });
 
-  // 10) 결제 대기중 - 정기권+시간권 다건 주문(2건, 미승인이라 Ticket 없음) - user2
+  // 10) 결제 요청중(REQUESTED) - 정기권+시간권 다건 주문(2건, 미승인이라 Ticket 없음) - user2
   const order10 = await createOrderWithRelations({
     userId: USER.user2,
     shopId: SHOP.gangnam,
@@ -896,7 +896,7 @@ async function main() {
       },
     ],
     paymentType: PaymentType.CASH,
-    paymentStatus: PaymentStatus.PENDING,
+    paymentStatus: PaymentStatus.REQUESTED,
     createdAt: subHours(now, 5),
   });
 
@@ -1236,7 +1236,7 @@ async function main() {
     pausedBy: USER.user1,
   });
 
-  // 정지2) 완료된 일시정지 - user2의 정기권(order3 대기중이므로 대신 order9의 정기권 사용은 이미 환불이라 order10은 티켓 없음)
+  // 정지2) 완료된 일시정지 - user2의 정기권(order3 결제 요청중이므로 대신 order9의 정기권 사용은 이미 환불이라 order10은 티켓 없음)
   //         → order14의 첫 시간권 대신, 실제로 살아있는 정기권 order18 사용: 매장 기기 점검으로 관리자가 정지 후 재개
   const pause2 = await createTicketPause({
     ticketId: order18.tickets[0].id,
