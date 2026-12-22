@@ -2,10 +2,8 @@
 import request from 'supertest';
 
 // 시간 초과 시나리오가 오래 기다리지 않게 PG 응답 제한을 1초로 줄인다. AppModule import 전에 넣어야 설정에 반영된다
-const pgTimeoutSeconds = vi.hoisted(() => {
-  const seconds = 1;
-  process.env.PAYMENT_PG_TIMEOUT_SECONDS = String(seconds);
-  return seconds;
+vi.hoisted(() => {
+  process.env.PAYMENT_PG_TIMEOUT_SECONDS = '1';
 });
 import { PaymentStatus } from '@prisma/client';
 import {
@@ -37,13 +35,13 @@ describe('결제 요청 (E2E)', () => {
 
   /**
    * 고정석 주문을 만들고 결제를 요청한다
+   * @param order 주문 옵션(금액 등)
    * @returns 결제 ID와 주문 금액
    */
-  async function requestPayment(): Promise<{
-    paymentId: string;
-    amount: number;
-  }> {
-    const { orderId, amount } = await ctx.orderWithFixedSeat();
+  async function requestPayment(
+    order?: Parameters<PaymentTestContext['orderWithFixedSeat']>[0],
+  ): Promise<{ paymentId: string; amount: number }> {
+    const { orderId, amount } = await ctx.orderWithFixedSeat(order);
     const { body } = await request(ctx.server)
       .post('/payments')
       .set('Authorization', `Bearer ${ctx.customer.token}`)
@@ -66,14 +64,7 @@ describe('결제 요청 (E2E)', () => {
   }
 
   it('주문자가 결제를 요청하고 PG가 접수를 응답하면 결제 조회 결과가 REQUESTED다', async () => {
-    const { orderId, amount } = await ctx.orderWithFixedSeat({ amount: 15000 });
-
-    const { body: requested } = await request(ctx.server)
-      .post('/payments')
-      .set('Authorization', `Bearer ${ctx.customer.token}`)
-      .send({ orderId, userId: ctx.customer.id })
-      .expect(201);
-    const paymentId = requested.data.paymentId as string;
+    const { paymentId, amount } = await requestPayment({ amount: 15000 });
 
     // PG 대역이 결제 식별자·주문 금액으로 승인 요청을 받았다
     expect(ctx.pgStub.approvalCalls).toEqual([
@@ -126,23 +117,17 @@ describe('결제 요청 (E2E)', () => {
   });
 
   it('PG 응답이 응답 제한 시간을 넘기면 결제는 REQUESTED로 남는다', async () => {
-    ctx.pgStub.delayResponses(pgTimeoutSeconds * 1000 + 500);
+    // PG 응답을 붙잡아 둔다. 서버가 응답하면 PG 응답을 기다리지 않고 시간 초과로 끝낸 것이다
+    const release = ctx.pgStub.holdResponses();
+    try {
+      const { paymentId } = await requestPayment();
 
-    const { body } = await request(ctx.server)
-      .post('/payments')
-      .set('Authorization', `Bearer ${ctx.customer.token}`)
-      .send({
-        orderId: (await ctx.orderWithFixedSeat()).orderId,
-        userId: ctx.customer.id,
-      })
-      .expect(201);
-
-    // 서버는 늦은 응답을 기다리지 않고 결과 불명으로 끝냈다
-    expect(
-      Date.now() - ctx.pgStub.approvalCalls[0].calledAt.getTime(),
-    ).toBeLessThan(pgTimeoutSeconds * 1000 + 500);
-    const payment = await getPayment(body.data.paymentId as string);
-    expect(payment.status).toBe(PaymentStatus.REQUESTED);
+      expect((await getPayment(paymentId)).status).toBe(
+        PaymentStatus.REQUESTED,
+      );
+    } finally {
+      release();
+    }
   });
 
   it('PG 응답을 판단할 수 없으면 결제는 REQUESTED로 남는다', async () => {

@@ -2,7 +2,7 @@
  * 결제 E2E 전용 PG 대역
  * - 실제 PG 대신 승인 요청의 즉시 응답을 테스트가 정한다
  * - 받은 승인 요청(결제 식별자·금액)을 기록해 테스트가 확인할 수 있게 한다
- * - 응답 지연(시간 초과)과 응답 대신 오류(네트워크 오류)를 흉내 낸다
+ * - 응답 붙잡기(대기 중·시간 초과)와 응답 대신 오류(네트워크 오류)를 흉내 낸다
  */
 import type {
   PaymentApprovalRequest,
@@ -31,7 +31,6 @@ export class PaymentPgStub implements PaymentPgGateway {
   readonly approvalCalls: PaymentApprovalCall[] = [];
 
   private plan: Planned[] = [];
-  private delayMs = 0;
   private responseGate: Promise<void> | undefined;
 
   /**
@@ -57,17 +56,7 @@ export class PaymentPgStub implements PaymentPgGateway {
   }
 
   /**
-   * 모든 응답을 지정한 시간만큼 늦춘다
-   * @param ms 지연 시간(밀리초)
-   * @returns 이 대역(연쇄 호출용)
-   */
-  delayResponses(ms: number): this {
-    this.delayMs = ms;
-    return this;
-  }
-
-  /**
-   * 테스트가 release()를 부를 때까지 응답을 붙잡는다(요청 처리 도중 상태 확인용)
+   * 테스트가 release()를 부를 때까지 응답을 붙잡는다(요청 처리 도중 상태 확인·시간 초과용)
    * @returns 붙잡은 응답을 내보내는 함수
    */
   holdResponses(): () => void {
@@ -82,19 +71,15 @@ export class PaymentPgStub implements PaymentPgGateway {
     this.approvalCalls.push({ ...request, calledAt: new Date() });
     const planned = this.plan.shift();
     if (this.responseGate) await this.responseGate;
-    if (this.delayMs > 0) {
-      await new Promise<void>((resolve) => setTimeout(resolve, this.delayMs));
-    }
     if (!planned) return acceptWithPaymentId(request);
     if (planned.kind === 'throw') throw planned.error;
     return planned.value;
   }
 
-  /** 호출 기록·계획·지연을 처음 상태로 되돌린다 */
+  /** 호출 기록·계획·응답 붙잡기를 처음 상태로 되돌린다 */
   reset(): void {
     this.approvalCalls.length = 0;
     this.plan = [];
-    this.delayMs = 0;
     this.responseGate = undefined;
   }
 }
