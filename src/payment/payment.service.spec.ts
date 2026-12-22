@@ -12,6 +12,7 @@ import { SeatHoldExpiredError } from 'src/seat-assignment/errors/seat-hold-expir
 import { SeatAssignmentService } from 'src/seat-assignment/seat-assignment.service';
 import { TransactionLoggerService } from 'src/logger/transaction-logger.service';
 import { RefundSystemService } from 'src/refund/refund-system.service';
+import type { PaymentPgGateway } from 'src/pg/payment-pg.gateway';
 import { PaymentRepository } from './payment.repository';
 import { PaymentService } from './payment.service';
 import { PeriodPaymentData, TimePaymentData } from './payment.types';
@@ -25,6 +26,7 @@ describe('PaymentService', () => {
   let seatAssignmentService: Mocked<SeatAssignmentService>;
   let transactionLogger: Mocked<TransactionLoggerService>;
   let refundSystemService: Mocked<RefundSystemService>;
+  let paymentPgGateway: Mocked<PaymentPgGateway>;
   /** 트랜잭션 안에서 실행 중인지(커밋 후 호출 검증용) */
   let inTransaction: boolean;
   let service: PaymentService;
@@ -119,6 +121,7 @@ describe('PaymentService', () => {
       acceptSeatAssignmentFailure: vi.fn(),
       sendAfterCommit: vi.fn(),
     } as unknown as Mocked<RefundSystemService>;
+    paymentPgGateway = { requestApproval: vi.fn() };
     service = new PaymentService(
       paymentRepository,
       orderItemRepository,
@@ -126,6 +129,7 @@ describe('PaymentService', () => {
       seatAssignmentService,
       transactionLogger,
       refundSystemService,
+      paymentPgGateway,
     );
   });
 
