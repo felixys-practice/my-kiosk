@@ -1,0 +1,11 @@
+VERSION=2
+SRC=/Users/felix/.codex/plugins/cache/claude-plugins-official/remember/0.43.1/identity.md
+SRC=/Users/felix/Develop/practice/my-kiosk/.remember/core-memories.md
+SRC=/Users/felix/Develop/practice/my-kiosk/.remember/today-2026-11-27.md
+SRC=/Users/felix/Develop/practice/my-kiosk/.remember/now.md
+SRC=/Users/felix/Develop/practice/my-kiosk/.remember/recent.md
+SRC=/Users/felix/Develop/practice/my-kiosk/.remember/archive.md
+SRC=/Users/felix/Develop/practice/my-kiosk/.remember
+SRC=/Users/felix/.codex/plugins/cache/claude-plugins-official/remember/0.43.1/config.json
+SRC=/Users/felix/.remember/config.json
+SRC=/Users/felix/Develop/practice/my-kiosk/.remember/config.json

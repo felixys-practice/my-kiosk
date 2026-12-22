@@ -410,8 +410,8 @@ Table refunds {
   reviewedAt DateTime
   reviewReason String
   reviewEvidenceReference String
-  actionCode String
-  actionReason String
+  payoutIssueCode String
+  payoutIssueReason String
   requestedAt DateTime [not null]
   acceptedAt DateTime
   terminatedAt DateTime
@@ -810,3 +810,35 @@ Ref: refund_notification_receipts.userId > user.id [delete: Restrict]
 Ref: refund_idempotency_records.requesterId > user.id [delete: Restrict]
 
 Ref: refund_idempotency_records.refundId > refunds.id [delete: Restrict]
+
+DiagramView Default {
+  Tables {
+    user
+    // oauth_accounts
+    // refresh_tokens
+    ledger
+    // settlement_batches
+    // payouts
+    // tickets
+    // ticket_pauses
+    // products
+    // orders
+    order_items
+    payments
+    payment_cancels
+    usage_sessions
+    // product_histories
+    // shops
+    // shop_settlement_accounts
+    // shop_owners
+    // seats
+    // seat_assignments
+    // ticket_seat_changes
+    refunds
+    manual_refund_payouts
+    refund_notifications
+    // refund_notification_receipts
+    // refund_recovery_controls
+    refund_idempotency_records
+  }
+}

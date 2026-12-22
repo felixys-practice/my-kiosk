@@ -1,8 +1,7 @@
 import { RefundIdempotencyStatus } from '@prisma/client';
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { TransactionClient } from 'src/prisma/prisma.service';
-import { REFUND_PG_GATEWAY } from 'src/pg/refund-pg.gateway';
-import type { RefundPgGateway } from 'src/pg/refund-pg.gateway';
+import { PgService } from 'src/pg/pg.service';
 import type {
   PendingSend,
   RefundAcceptance,
@@ -33,7 +32,7 @@ export class RefundAcceptanceExecutionService {
     private readonly idempotencyService: RefundIdempotencyService,
     private readonly idempotencyRepository: RefundIdempotencyRepository,
     private readonly refundRepository: RefundRepository,
-    @Inject(REFUND_PG_GATEWAY) private readonly pgGateway: RefundPgGateway,
+    private readonly pgService: PgService,
     private readonly dispatchService: RefundDispatchService,
   ) {}
 
@@ -78,6 +77,7 @@ export class RefundAcceptanceExecutionService {
           ) {
             throw new IdempotencyRequestInProgressError();
           }
+          // 환불을 확정 짓는다.
           const accepted = await confirmRefund(tx);
           await this.idempotencyRepository.updateConfirmedRefundIdInTransaction(
             tx,
@@ -145,7 +145,7 @@ export class RefundAcceptanceExecutionService {
     pending: PendingSend,
     result: IdempotentResult<RefundAcceptance>,
   ): Promise<IdempotentResult<RefundAcceptance>> {
-    const sendResult = await this.pgGateway.sendCancel({
+    const sendResult = await this.pgService.requestPaymentCancel({
       paymentCancelId: pending.paymentCancelId,
       amount: pending.amount,
     });
@@ -161,7 +161,7 @@ export class RefundAcceptanceExecutionService {
       body: {
         ...result.body,
         payoutStatus: state.payoutStatus,
-        actionCode: state.actionCode,
+        payoutIssueCode: state.payoutIssueCode,
       },
     };
     return updated;
@@ -187,7 +187,7 @@ export class RefundAcceptanceExecutionService {
         amount: stored.amount,
         payoutStatus: stored.payoutStatus,
         paymentCancelId: stored.paymentCancelId,
-        actionCode: stored.actionCode,
+        payoutIssueCode: stored.payoutIssueCode,
         acceptedAt: stored.acceptedAt.toISOString(),
         terminatedAt: stored.terminatedAt.toISOString(),
       },
