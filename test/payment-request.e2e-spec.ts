@@ -10,7 +10,7 @@ import {
   createPaymentTestContext,
   PaymentTestContext,
 } from './helpers/payment-test-context';
-import { waitForLockWaiters, withRowLock } from './helpers/row-lock';
+import { sendWhileRowLocked } from './helpers/row-lock';
 
 /** 결제 조회 응답 중 이 테스트가 보는 필드 */
 type PaymentView = {
@@ -45,17 +45,25 @@ async function postPaymentTwiceAtOnce(
   ctx: PaymentTestContext,
   orderId: string,
 ): Promise<request.Response[]> {
-  const requests = await withRowLock(
+  return sendWhileRowLocked(
     ctx.prisma,
     (tx) =>
       tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`,
-    async (tx) => {
-      const inFlight = [postPayment(ctx, orderId), postPayment(ctx, orderId)];
-      await waitForLockWaiters(tx, 2);
-      return { inFlight };
-    },
+    () => [postPayment(ctx, orderId), postPayment(ctx, orderId)],
   );
-  return Promise.all(requests.inFlight);
+}
+
+/**
+ * 응답 두 건 중 하나는 성공하고 하나는 중복 결제로 거부됐는지 확인한다
+ * @param responses 동시에 보낸 결제 요청의 응답
+ */
+function expectOnlyOneAccepted(responses: request.Response[]): void {
+  expect(responses.map((response) => response.status).sort()).toEqual([
+    201, 409,
+  ]);
+  expect(
+    responses.find((response) => response.status === 409)?.body.error.code,
+  ).toBe('DuplicatePaymentRequestError');
 }
 
 describe('결제 요청 (E2E)', () => {
@@ -82,12 +90,9 @@ describe('결제 요청 (E2E)', () => {
     order?: Parameters<PaymentTestContext['orderWithFixedSeat']>[0],
   ): Promise<{ paymentId: string; amount: number }> {
     const { orderId, amount } = await ctx.orderWithFixedSeat(order);
-    const { body } = await request(ctx.server)
-      .post('/payments')
-      .set('Authorization', `Bearer ${ctx.customer.token}`)
-      .send({ orderId, userId: ctx.customer.id })
-      .expect(201);
-    return { paymentId: body.data.paymentId as string, amount };
+    const response = await postPayment(ctx, orderId);
+    expect(response.status).toBe(201);
+    return { paymentId: response.body.data.paymentId as string, amount };
   }
 
   /**
@@ -139,11 +144,7 @@ describe('결제 요청 (E2E)', () => {
     const release = ctx.pgStub.holdResponses();
     const { orderId } = await ctx.orderWithFixedSeat();
 
-    const inFlight = request(ctx.server)
-      .post('/payments')
-      .set('Authorization', `Bearer ${ctx.customer.token}`)
-      .send({ orderId, userId: ctx.customer.id })
-      .then((res) => res);
+    const inFlight = postPayment(ctx, orderId);
     try {
       await vi.waitFor(() => expect(ctx.pgStub.approvalCalls).toHaveLength(1));
       const { paymentId } = ctx.pgStub.approvalCalls[0];
@@ -225,12 +226,7 @@ describe('결제 요청 (E2E)', () => {
 
       const responses = await postPaymentTwiceAtOnce(ctx, orderId);
 
-      expect(responses.map((response) => response.status).sort()).toEqual([
-        201, 409,
-      ]);
-      expect(
-        responses.find((response) => response.status === 409)?.body.error.code,
-      ).toBe('DuplicatePaymentRequestError');
+      expectOnlyOneAccepted(responses);
       const payments = await ctx.prisma.payment.findMany({
         where: { orderId },
       });
@@ -245,7 +241,7 @@ describe('결제 요청 (E2E)', () => {
     const { orderId } = await ctx.orderWithFixedSeat();
     const holdOfOrder = { orderItem: { orderId } };
 
-    const requests = await withRowLock(
+    const [response] = await sendWhileRowLocked(
       ctx.prisma,
       (tx) =>
         tx.seatAssignment.updateMany({
@@ -256,13 +252,8 @@ describe('결제 요청 (E2E)', () => {
             releaseReason: SeatReleaseReason.HOLD_EXPIRED,
           },
         }),
-      async (tx) => {
-        const inFlight = postPayment(ctx, orderId);
-        await waitForLockWaiters(tx, 1);
-        return { inFlight };
-      },
+      () => [postPayment(ctx, orderId)],
     );
-    const response = await requests.inFlight;
 
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe('SeatHoldExpiredError');
@@ -345,21 +336,19 @@ describe('결제 요청 (E2E)', () => {
       data: { id: first },
     });
 
-    const requests = await withRowLock(
+    const [response] = await sendWhileRowLocked(
       ctx.prisma,
       (tx) =>
         tx.$queryRaw`SELECT id FROM seat_assignments WHERE id = ${first} FOR UPDATE`,
+      () => [postPayment(ctx, orderId)],
       async (tx) => {
-        const inFlight = postPayment(ctx, orderId);
-        await waitForLockWaiters(tx, 1);
         const unlocked = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM seat_assignments WHERE id = ${last} FOR UPDATE SKIP LOCKED`;
-        return { inFlight, unlocked };
+        expect(unlocked).toEqual([{ id: last }]);
       },
     );
 
-    expect(requests.unlocked).toEqual([{ id: last }]);
-    expect((await requests.inFlight).status).toBe(201);
+    expect(response.status).toBe(201);
   });
 });
 
@@ -393,11 +382,6 @@ describe('DB 세션의 기본 격리 수준이 REPEATABLE READ일 때 결제 요
 
     const responses = await postPaymentTwiceAtOnce(ctx, orderId);
 
-    expect(responses.map((response) => response.status).sort()).toEqual([
-      201, 409,
-    ]);
-    expect(
-      responses.find((response) => response.status === 409)?.body.error.code,
-    ).toBe('DuplicatePaymentRequestError');
+    expectOnlyOneAccepted(responses);
   });
 });

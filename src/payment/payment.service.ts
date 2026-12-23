@@ -95,13 +95,13 @@ export class PaymentService {
         const order = await this.paymentRepository.lockOrder(orderId, tx);
 
         const now = new Date();
-        const endedItemIds = await this.releaseEndedHoldsOfOrder(
+        const hasEndedHold = await this.releaseEndedHoldsOfOrder(
           orderId,
           now,
           tx,
         );
         // 여기서 예외를 던지면 만료된 선점의 해제도 롤백되므로, 커밋한 뒤에 거부한다
-        if (endedItemIds.length > 0) return undefined;
+        if (hasEndedHold) return undefined;
 
         if (await this.paymentRepository.hasEffectivePayment(orderId, tx)) {
           throw new DuplicatePaymentRequestError(orderId);
@@ -264,20 +264,25 @@ export class PaymentService {
    * @param orderId 주문 ID
    * @param now 만료 판정 기준 시각
    * @param tx 결제 요청 트랜잭션
-   * @returns 선점이 만료되었거나 이미 해제된 주문 항목 ID 목록
+   * @returns 만료되었거나 이미 해제된 선점이 있으면 true
    */
   private async releaseEndedHoldsOfOrder(
     orderId: string,
     now: Date,
     tx: TransactionClient,
-  ): Promise<string[]> {
+  ): Promise<boolean> {
     const orderItems = await this.orderItemRepository.getOrderItem(orderId, tx);
     const fixedItemIds = orderItems
       .filter((item) => item.seatType === SeatType.FIXED)
       .map((item) => item.id);
-    if (fixedItemIds.length === 0) return [];
+    if (fixedItemIds.length === 0) return false;
 
-    return this.seatAssignmentService.releaseEndedHolds(fixedItemIds, now, tx);
+    const endedItemIds = await this.seatAssignmentService.releaseEndedHolds(
+      fixedItemIds,
+      now,
+      tx,
+    );
+    return endedItemIds.length > 0;
   }
 
   /**

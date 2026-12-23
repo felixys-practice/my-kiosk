@@ -9,7 +9,7 @@ import type {
  * @param tx 행을 잠그고 있는 테스트 트랜잭션
  * @param count 기다리는 요청 수
  */
-export async function waitForLockWaiters(
+async function waitForLockWaiters(
   tx: TransactionClient,
   count: number,
 ): Promise<void> {
@@ -31,19 +31,25 @@ export async function waitForLockWaiters(
 }
 
 /**
- * 테스트 트랜잭션이 행을 잠근 채로 작업을 실행하고, 작업이 끝나면 커밋한다
+ * 테스트 트랜잭션이 행을 잠근 동안 요청을 보내고, 모든 요청이 잠금을 기다리면 커밋해 풀어 준다
  * @param prisma 트랜잭션을 열 클라이언트
  * @param lock 행을 잠그는 쿼리
- * @param whileLocked 잠긴 동안 실행할 작업
- * @returns 작업의 반환값
+ * @param send 요청을 보내고 응답 Promise 목록을 반환하는 함수
+ * @param whileBlocked 요청이 모두 기다리는 동안 실행할 확인
+ * @returns 요청 순서대로 받은 응답
  */
-export async function withRowLock<T>(
+export async function sendWhileRowLocked<T>(
   prisma: PrismaService,
   lock: (tx: TransactionClient) => Promise<unknown>,
-  whileLocked: (tx: TransactionClient) => Promise<T>,
-): Promise<T> {
-  return prisma.$transaction(async (tx) => {
+  send: () => Promise<T>[],
+  whileBlocked?: (tx: TransactionClient) => Promise<void>,
+): Promise<T[]> {
+  let inFlight: Promise<T>[] = [];
+  await prisma.$transaction(async (tx) => {
     await lock(tx);
-    return whileLocked(tx);
+    inFlight = send();
+    await waitForLockWaiters(tx, inFlight.length);
+    await whileBlocked?.(tx);
   });
+  return Promise.all(inFlight);
 }
