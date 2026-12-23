@@ -4,7 +4,6 @@ import {
   PG_CANCEL_CLIENT,
   UnconfiguredPgCancelClient,
 } from './pg-cancel.client';
-import { LoggerModule } from 'src/logger/logger.module';
 import { REFUND_PG_GATEWAY } from './refund-pg.gateway';
 import { PAYMENT_PG_GATEWAY } from './payment-pg.gateway';
 import { PAYMENT_PG_ADAPTER } from './payment-pg.adapter';
@@ -12,7 +11,6 @@ import { DefaultPaymentPgGateway } from './default-payment-pg.gateway';
 import { SimulatedPaymentPgAdapter } from './simulated-payment-pg.adapter';
 
 @Module({
-  imports: [LoggerModule],
   providers: [
     PgService,
     // 실제 PG 연동 전에는 미연동 전송 계층을 쓴다(송신 NOT_SENT, 조회 QUERY_ERROR)

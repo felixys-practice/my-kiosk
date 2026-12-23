@@ -1,6 +1,5 @@
 import { vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
-import { TransactionLoggerService } from '../logger/transaction-logger.service';
 import { PgService } from './pg.service';
 import {
   PgCancelClient,
@@ -46,12 +45,7 @@ describe('PgService', () => {
       get: (path: string) =>
         path === 'refund.pgTimeoutSeconds' ? pgTimeoutSeconds : undefined,
     } as unknown as ConfigService;
-    const transactionLogger = {
-      logTransaction: vi.fn(),
-      logPaymentRequest: vi.fn(),
-      logRefundRequest: vi.fn(),
-    } as unknown as TransactionLoggerService;
-    service = new PgService(transactionLogger, client, configService);
+    service = new PgService(client, configService);
   });
 
   describe('PG 취소 조회 결과 분류 (API 계약 §8)', () => {
@@ -171,11 +165,9 @@ describe('PgService', () => {
     });
 
     it('PG 미연동 상태의 조회 결과는 QUERY_ERROR다', async () => {
-      const unconfigured = new PgService(
-        {} as TransactionLoggerService,
-        new UnconfiguredPgCancelClient(),
-        { get: () => pgTimeoutSeconds } as unknown as ConfigService,
-      );
+      const unconfigured = new PgService(new UnconfiguredPgCancelClient(), {
+        get: () => pgTimeoutSeconds,
+      } as unknown as ConfigService);
 
       await expect(
         unconfigured.inquireCancel(cancelRequest),
@@ -222,11 +214,9 @@ describe('PgService', () => {
     const sendRequest = { paymentCancelId: 'payment-cancel-1', amount: 10000 };
 
     it('PG 미연동 상태의 취소 전송 결과는 NOT_SENT다', async () => {
-      const unconfigured = new PgService(
-        {} as TransactionLoggerService,
-        new UnconfiguredPgCancelClient(),
-        { get: () => pgTimeoutSeconds } as unknown as ConfigService,
-      );
+      const unconfigured = new PgService(new UnconfiguredPgCancelClient(), {
+        get: () => pgTimeoutSeconds,
+      } as unknown as ConfigService);
 
       await expect(unconfigured.sendCancel(sendRequest)).resolves.toMatchObject(
         { result: 'NOT_SENT' },

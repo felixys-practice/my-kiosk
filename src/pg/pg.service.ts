@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { TransactionLoggerService } from '../logger/transaction-logger.service';
 import { PgCancelQueryResult, PgCancelSendResult } from './pg.types';
 import { PG_CANCEL_CLIENT } from './pg-cancel.client';
 import type {
@@ -14,7 +13,6 @@ import type { PgCallOutcome } from './pg-call';
 @Injectable()
 export class PgService {
   constructor(
-    private readonly transactionLoggerService: TransactionLoggerService,
     @Inject(PG_CANCEL_CLIENT) private readonly cancelClient: PgCancelClient,
     private readonly configService: ConfigService,
   ) {}
@@ -140,28 +138,6 @@ export class PgService {
       label,
       this.configService.get<number>('refund.pgTimeoutSeconds')!,
       call,
-    );
-  }
-
-  // PG 결제 승인 요청
-  async requestPaymentApproval(
-    orderId: string,
-    orderItemId: string,
-    userId: string,
-    amount: number,
-  ) {
-    // TODO: PG 결제 승인 요청
-    await new Promise<void>((resolve) => {
-      setTimeout(() => {
-        resolve();
-      }, 500);
-    });
-
-    this.transactionLoggerService.logPaymentRequest(
-      orderId,
-      userId,
-      amount,
-      'POST',
     );
   }
 }
