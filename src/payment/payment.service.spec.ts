@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/unbound-method -- Vitest 목(mock) 메서드를 expect로 검증할 때 생기는 오탐 */
 import { vi, type Mocked } from 'vitest';
-import { ConfigService } from '@nestjs/config';
 import {
   PaymentStatus,
   SeatReleaseReason,
@@ -136,7 +135,6 @@ describe('PaymentService', () => {
       transactionLogger,
       refundSystemService,
       paymentPgGateway,
-      { get: () => 10 } as unknown as ConfigService,
     );
   });
 
@@ -418,5 +416,19 @@ describe('PaymentService', () => {
         expect(transactionLogger.warnTransaction).not.toHaveBeenCalled();
       },
     );
+
+    it('PG 게이트웨이가 예외를 던져도 결제를 실패로 바꾸지 않는다', async () => {
+      paymentPgGateway.requestApproval.mockRejectedValue(
+        new Error('게이트웨이 결함'),
+      );
+
+      await expect(service.requestPayment('order-1', 'user-1')).rejects.toThrow(
+        '게이트웨이 결함',
+      );
+
+      expect(paymentRepository.createPayment).toHaveBeenCalledOnce();
+      expect(paymentRepository.failRequestedPayment).not.toHaveBeenCalled();
+      expect(paymentRepository.failedPayment).not.toHaveBeenCalled();
+    });
   });
 });

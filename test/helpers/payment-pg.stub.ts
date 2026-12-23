@@ -2,7 +2,7 @@
  * 결제 E2E 전용 PG 대역
  * - 실제 PG 대신 승인 요청의 즉시 응답을 테스트가 정한다
  * - 받은 승인 요청(결제 식별자·금액)을 기록해 테스트가 확인할 수 있게 한다
- * - 응답 붙잡기(대기 중·시간 초과)와 응답 대신 오류(네트워크 오류)를 흉내 낸다
+ * - 응답을 붙잡아 PG 응답 대기 중인 상태를 흉내 낸다
  */
 import type {
   PaymentApprovalRequest,
@@ -13,12 +13,7 @@ import type {
 /** 대역이 받은 승인 요청 기록 */
 export type PaymentApprovalCall = PaymentApprovalRequest & { calledAt: Date };
 
-/** 다음 승인 요청 하나에 적용할 동작 */
-type Planned =
-  | { kind: 'respond'; value: PaymentApprovalResult }
-  | { kind: 'throw'; error: Error };
-
-/** 정해 둔 동작이 없을 때의 응답: 접수, PG 거래 ID는 결제 식별자 */
+/** 정해 둔 응답이 없을 때의 응답: 접수, PG 거래 ID는 결제 식별자 */
 const acceptWithPaymentId = (
   request: PaymentApprovalRequest,
 ): PaymentApprovalResult => ({
@@ -30,7 +25,7 @@ export class PaymentPgStub implements PaymentPgGateway {
   /** 받은 승인 요청 (호출 순서대로) */
   readonly approvalCalls: PaymentApprovalCall[] = [];
 
-  private plan: Planned[] = [];
+  private plan: PaymentApprovalResult[] = [];
   private responseGate: Promise<void> | undefined;
 
   /**
@@ -39,24 +34,12 @@ export class PaymentPgStub implements PaymentPgGateway {
    * @returns 이 대역(연쇄 호출용)
    */
   respondWith(...results: PaymentApprovalResult[]): this {
-    this.plan.push(
-      ...results.map((value) => ({ kind: 'respond' as const, value })),
-    );
+    this.plan.push(...results);
     return this;
   }
 
   /**
-   * 다음 승인 요청 하나를 응답 대신 오류로 끝낸다(연결 거부 등 네트워크 오류 흉내)
-   * @param error 던질 오류
-   * @returns 이 대역(연쇄 호출용)
-   */
-  failNextWith(error: Error): this {
-    this.plan.push({ kind: 'throw', error });
-    return this;
-  }
-
-  /**
-   * 테스트가 release()를 부를 때까지 응답을 붙잡는다(요청 처리 도중 상태 확인·시간 초과용)
+   * 테스트가 release()를 부를 때까지 응답을 붙잡는다(요청 처리 도중 상태 확인용)
    * @returns 붙잡은 응답을 내보내는 함수
    */
   holdResponses(): () => void {
@@ -71,9 +54,7 @@ export class PaymentPgStub implements PaymentPgGateway {
     this.approvalCalls.push({ ...request, calledAt: new Date() });
     const planned = this.plan.shift();
     if (this.responseGate) await this.responseGate;
-    if (!planned) return acceptWithPaymentId(request);
-    if (planned.kind === 'throw') throw planned.error;
-    return planned.value;
+    return planned ?? acceptWithPaymentId(request);
   }
 
   /** 호출 기록·계획·응답 붙잡기를 처음 상태로 되돌린다 */

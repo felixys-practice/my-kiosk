@@ -7,23 +7,11 @@ import {
   PgRawResponse,
   UnconfiguredPgCancelClient,
 } from './pg-cancel.client';
+import { rejectOnAbort } from '../../test/helpers/reject-on-abort';
 
 /**
  * 원래 응답을 미리 정해 두는 PG 전송 계층 대역
  */
-/**
- * 중단 신호를 받으면 AbortError로 거부하고, 그 전에는 응답하지 않는 전송 계층 응답
- * @param signal 중단 신호
- * @returns 응답하지 않는 Promise
- */
-function rejectOnAbort(signal: AbortSignal): Promise<PgRawResponse> {
-  return new Promise<PgRawResponse>((_resolve, reject) => {
-    signal.addEventListener('abort', () =>
-      reject(new DOMException('aborted', 'AbortError')),
-    );
-  });
-}
-
 class FakePgCancelClient implements PgCancelClient {
   configured = true;
   sendResponse: (signal: AbortSignal) => Promise<PgRawResponse> = () =>

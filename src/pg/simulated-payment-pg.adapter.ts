@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import {
+import type { PaymentPgAdapter } from './payment-pg.adapter';
+import type {
   PaymentApprovalRequest,
   PaymentApprovalResult,
-  PaymentPgGateway,
 } from './payment-pg.gateway';
 
 /**
@@ -11,7 +11,7 @@ import {
  * - PG 거래 ID는 결제 식별자를 그대로 쓴다
  */
 @Injectable()
-export class SimulatedPaymentPgGateway implements PaymentPgGateway {
+export class SimulatedPaymentPgAdapter implements PaymentPgAdapter {
   async requestApproval(
     request: PaymentApprovalRequest,
   ): Promise<PaymentApprovalResult> {
