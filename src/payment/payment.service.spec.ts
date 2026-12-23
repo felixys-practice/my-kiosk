@@ -405,7 +405,6 @@ describe('PaymentService', () => {
       { result: 'ACCEPTED', pgTransactionId: 'pg-1' },
       { result: 'REJECTED', reason: '카드 한도 초과' },
       { result: 'NOT_SENT', reason: 'PG 설정 누락' },
-      { result: 'UNKNOWN', reason: '판단할 수 없는 PG 응답' },
     ])(
       'PG 거래 ID가 있거나 PG가 접수하지 않은 응답($result)이면 경고를 남기지 않는다',
       async (approval) => {
@@ -416,6 +415,32 @@ describe('PaymentService', () => {
         expect(transactionLogger.warnTransaction).not.toHaveBeenCalled();
       },
     );
+
+    it('PG 결과가 불명이면 사유를 거래 로그에 경고로 남기고 결제는 바꾸지 않는다', async () => {
+      paymentPgGateway.requestApproval.mockResolvedValue({
+        result: 'UNKNOWN',
+        reason: 'PG 승인 요청 오류: connect ECONNREFUSED 127.0.0.1:443',
+      });
+
+      await expect(
+        service.requestPayment('order-1', 'user-1'),
+      ).resolves.toEqual({ paymentId: 'payment-1' });
+
+      expect(transactionLogger.warnTransaction).toHaveBeenCalledExactlyOnceWith(
+        {
+          transactionId: 'payment-1',
+          type: 'PAYMENT',
+          userId: 'user-1',
+          orderId: 'order-1',
+          status: 'PG_RESULT_UNKNOWN',
+          metadata: {
+            reason: 'PG 승인 요청 오류: connect ECONNREFUSED 127.0.0.1:443',
+          },
+        },
+      );
+      expect(paymentRepository.failRequestedPayment).not.toHaveBeenCalled();
+      expect(paymentRepository.recordPgTransactionId).not.toHaveBeenCalled();
+    });
 
     it('PG 게이트웨이가 예외를 던져도 결제를 실패로 바꾸지 않는다', async () => {
       paymentPgGateway.requestApproval.mockRejectedValue(

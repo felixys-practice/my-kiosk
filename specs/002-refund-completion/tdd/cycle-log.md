@@ -2520,3 +2520,18 @@ Tests: 1 failed, 41 skipped, 42 total
 
 - 고정 HEAD `fbe7fbf`, 새 검수 대화 `01a1ab9f-c80c-75f0-8ada-abffb1b5edaa`, Sol/medium. 검수 담당은 T169·T170 범위 제외, T171~T178 완료 기록, QS 92개의 실제 E2E 연결, 단위 596개·E2E 200개 보존 로그와 핵심 변이·원복 기록을 정적으로 대조해 추가 차단 결함 없이 **통과** 판정했다. 기존 개별 검수 통과는 유지했다.
 - 검수 담당은 테스트·DB·빌드·타입·린트를 직접 재실행하지 않았다. 실제 프로세스 강제 종료·큐 전달·PG·은행 연동과 배포 환경은 미검증이며, 최초 배포 완료 판정은 아니다.
+
+## 이슈 #37 PG 취소 송신 결과 불명 사유 로그 (2026-12-23)
+
+- 실행 명령: `npx vitest run src/refund/refund-result.integration.spec.ts`
+- 첫 전송(`dispatch`)과 자동 재전송(`inquireAttempt`)의 `UNKNOWN` 경고 테스트는 구현 전에 아래와 같이 실패했다. 경고가 한 건도 없어서 난 실패다. 구현 뒤 109개가 모두 통과했다.
+
+  ```text
+  FAIL 첫 전송 결과가 UNKNOWN이면 사유를 거래 로그에 경고 1건으로 남긴다
+  AssertionError: expected [] to deeply equal [ { …(6) } ]
+  FAIL 재전송 결과가 UNKNOWN이어도 사유를 거래 로그에 경고 1건으로 남긴다
+  AssertionError: expected [] to deeply equal [ ObjectContaining{…} ]
+  Tests  2 failed | 107 passed (109)
+  ```
+
+- `ACCEPTED`이면 경고가 없다는 테스트는 처음부터 통과했다. 그래서 결과 종류와 관계없이 경고하도록 운영 코드를 임시로 바꿨고, 이 테스트가 `expected [ { …(6) } ] to deeply equal []`로 실패했다. 운영 코드는 원문으로 복구했다.

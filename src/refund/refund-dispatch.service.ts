@@ -9,6 +9,7 @@ import { randomUUID } from 'crypto';
 import { REFUND_PG_GATEWAY } from 'src/pg/refund-pg.gateway';
 import type { RefundPgGateway } from 'src/pg/refund-pg.gateway';
 import { PgCancelSendResult } from 'src/pg/pg.types';
+import { TransactionLoggerService } from 'src/logger/transaction-logger.service';
 import { RefundRepository } from './refund.repository';
 import { RefundLockingRepository } from './refund-locking.repository';
 import { RefundResultService } from './refund-result.service';
@@ -36,6 +37,7 @@ export class RefundDispatchService {
     private readonly lockingRepository: RefundLockingRepository,
     private readonly configService: ConfigService,
     private readonly resultService: RefundResultService,
+    private readonly txLogger: TransactionLoggerService,
     @Inject(REFUND_PG_GATEWAY) private readonly pgGateway: RefundPgGateway,
   ) {}
 
@@ -177,7 +179,19 @@ export class RefundDispatchService {
     result: PgCancelSendResult,
   ): Promise<{ payoutStatus: RefundPayoutStatus; actionCode: string | null }> {
     await this.applySendResult(paymentCancelId, claimToken, sentAt, result);
-    return this.refundRepository.findPayoutStateByAttempt(paymentCancelId);
+    const { payoutStatus, actionCode, refundId, orderId, customerId } =
+      await this.refundRepository.findPayoutStateByAttempt(paymentCancelId);
+    if (result.result === 'UNKNOWN') {
+      this.txLogger.warnTransaction({
+        transactionId: `REFUND-${refundId}-${paymentCancelId}`,
+        type: 'REFUND',
+        userId: customerId,
+        orderId,
+        status: 'PG_RESULT_UNKNOWN',
+        metadata: { refundId, paymentCancelId, reason: result.reason },
+      });
+    }
+    return { payoutStatus, actionCode };
   }
 
   /**

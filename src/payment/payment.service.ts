@@ -80,7 +80,7 @@ export class PaymentService {
    * - 접수·승인: 상태는 그대로 두고 PG 거래 ID가 있으면 기록한다. 종결은 콜백과 대사가 한다
    * - 접수·승인인데 PG 거래 ID가 없음: PG가 이미 요청을 받았으므로 실패로 바꾸지 않고 경고만 남긴다
    * - 즉시 거절·보내기 전 실패: T2
-   * - 결과 불명: 아무것도 바꾸지 않는다 (P-INV-06)
+   * - 결과 불명: 결제를 바꾸지 않고 사유만 경고로 남긴다 (P-INV-06)
    * @param approval PG 즉시 응답 분류
    * @param context 반영할 결제와 거래 로그에 남길 주문·사용자
    */
@@ -116,6 +116,14 @@ export class PaymentService {
         );
         return;
       case 'UNKNOWN':
+        this.transactionLogger.warnTransaction({
+          transactionId: paymentId,
+          type: 'PAYMENT',
+          userId,
+          orderId,
+          status: 'PG_RESULT_UNKNOWN',
+          metadata: { reason: approval.reason },
+        });
         return;
     }
   }
