@@ -1090,6 +1090,52 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
     });
   });
 
+  it('첫 전송 결과가 UNKNOWN이면 사유를 거래 로그에 경고 1건으로 남긴다', async () => {
+    const pending = await createPendingRefund();
+    pgGateway.sendCancel.mockResolvedValueOnce({
+      result: 'UNKNOWN',
+      reason: 'PG 송신 오류: socket hang up',
+    });
+    const warnLog = vi.spyOn(
+      app.get(TransactionLoggerService),
+      'warnTransaction',
+    );
+
+    await app.get(RefundDispatchService).dispatch(pending.paymentCancelId);
+
+    const logs = warnLog.mock.calls.map(([log]) => log);
+    warnLog.mockRestore();
+    expect(logs).toEqual([
+      {
+        transactionId: `REFUND-${pending.refundId}-${pending.paymentCancelId}`,
+        type: 'REFUND',
+        userId: customerId,
+        orderId: pending.orderId,
+        status: 'PG_RESULT_UNKNOWN',
+        metadata: {
+          refundId: pending.refundId,
+          paymentCancelId: pending.paymentCancelId,
+          reason: 'PG 송신 오류: socket hang up',
+        },
+      },
+    ]);
+  });
+
+  it('전송 결과가 ACCEPTED이면 결과 불명 경고를 남기지 않는다', async () => {
+    const pending = await createPendingRefund();
+    pgGateway.sendCancel.mockResolvedValueOnce({ result: 'ACCEPTED' });
+    const warnLog = vi.spyOn(
+      app.get(TransactionLoggerService),
+      'warnTransaction',
+    );
+
+    await app.get(RefundDispatchService).dispatch(pending.paymentCancelId);
+
+    const logs = warnLog.mock.calls.map(([log]) => log);
+    warnLog.mockRestore();
+    expect(logs).toEqual([]);
+  });
+
   it('PG 전송 결과가 NOT_SENT이면 그 시도는 실패(SEND_FAILED), 환불은 조치 필요가 되고 운영자 알림이 저장된다', async () => {
     const pending = await createPendingRefund();
     pgGateway.sendCancel.mockResolvedValueOnce({
@@ -1223,6 +1269,39 @@ describe('환불금 지급 결과 반영 (실제 DB)', () => {
       resendCount: 3,
       status: PaymentCancelStatus.REQUESTED,
     });
+  });
+
+  it('재전송 결과가 UNKNOWN이어도 사유를 거래 로그에 경고 1건으로 남긴다', async () => {
+    const awaiting = await createAwaitingInquiry();
+    pgGateway.inquireCancel.mockResolvedValueOnce({
+      result: 'NOT_FOUND',
+      authoritative: true,
+    });
+    pgGateway.sendCancel.mockResolvedValueOnce({
+      result: 'UNKNOWN',
+      reason: 'PG 송신 응답 시간 초과',
+    });
+    const warnLog = vi.spyOn(
+      app.get(TransactionLoggerService),
+      'warnTransaction',
+    );
+
+    await app
+      .get(RefundRecoveryService)
+      .inquireAttempt(awaiting.paymentCancelId, awaiting.dueAt);
+
+    const logs = warnLog.mock.calls.map(([log]) => log);
+    warnLog.mockRestore();
+    expect(logs).toEqual([
+      expect.objectContaining({
+        status: 'PG_RESULT_UNKNOWN',
+        metadata: {
+          refundId: awaiting.refundId,
+          paymentCancelId: awaiting.paymentCancelId,
+          reason: 'PG 송신 응답 시간 초과',
+        },
+      }),
+    ]);
   });
 
   it('자동 재전송 횟수가 한도와 같고 PG가 미접수를 확인하면 시도 실패(RETRY_EXHAUSTED)·조치 필요·운영자 알림을 함께 기록한다', async () => {

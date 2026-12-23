@@ -679,16 +679,34 @@ export class RefundRepository {
   /**
    * PG 취소 요청이 속한 환불의 현재 지급 상태를 읽는다
    * @param paymentCancelId PG 취소 요청 ID
-   * @returns 지급 상태와 조치 사유 코드
+   * @returns 지급 상태와 조치 사유 코드, 거래 로그에 남길 환불·주문·고객 ID
    */
-  async findPayoutStateByAttempt(
-    paymentCancelId: string,
-  ): Promise<{ payoutStatus: RefundPayoutStatus; actionCode: string | null }> {
-    const attempt = await this.prisma.paymentCancel.findUniqueOrThrow({
-      where: { id: paymentCancelId },
-      select: { refund: { select: { payoutStatus: true, actionCode: true } } },
-    });
-    return attempt.refund!;
+  async findPayoutStateByAttempt(paymentCancelId: string): Promise<{
+    payoutStatus: RefundPayoutStatus;
+    actionCode: string | null;
+    refundId: string;
+    orderId: string;
+    customerId: string;
+  }> {
+    const { refund, payment } =
+      await this.prisma.paymentCancel.findUniqueOrThrow({
+        where: { id: paymentCancelId },
+        select: {
+          refund: {
+            select: { id: true, payoutStatus: true, actionCode: true },
+          },
+          payment: {
+            select: { order: { select: { id: true, userId: true } } },
+          },
+        },
+      });
+    return {
+      payoutStatus: refund.payoutStatus,
+      actionCode: refund.actionCode,
+      refundId: refund.id,
+      orderId: payment.order.id,
+      customerId: payment.order.userId,
+    };
   }
 
   /**
