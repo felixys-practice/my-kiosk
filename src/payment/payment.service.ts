@@ -66,7 +66,11 @@ export class PaymentService {
     );
 
     const approval = await this.requestApproval(payment.id, payment.amount);
-    await this.applyApprovalResponse(payment.id, approval);
+    await this.applyApprovalResponse(approval, {
+      paymentId: payment.id,
+      orderId,
+      userId: requesterId,
+    });
     return { paymentId: payment.id };
   }
 
@@ -109,15 +113,17 @@ export class PaymentService {
   /**
    * PG 승인 요청의 즉시 응답을 결제에 반영한다 (결제 설계 5-1 표)
    * - 접수·승인: 상태는 그대로 두고 PG 거래 ID가 있으면 기록한다. 종결은 콜백과 대사가 한다
+   * - 접수·승인인데 PG 거래 ID가 없음: PG가 이미 요청을 받았으므로 실패로 바꾸지 않고 경고만 남긴다
    * - 즉시 거절·보내기 전 실패: T2
    * - 결과 불명: 아무것도 바꾸지 않는다 (P-INV-06)
-   * @param paymentId 결제 ID
    * @param approval PG 즉시 응답 분류
+   * @param context 반영할 결제와 거래 로그에 남길 주문·사용자
    */
   private async applyApprovalResponse(
-    paymentId: string,
     approval: PaymentApprovalResult,
+    context: { paymentId: string; orderId: string; userId: string },
   ): Promise<void> {
+    const { paymentId, orderId, userId } = context;
     switch (approval.result) {
       case 'ACCEPTED':
       case 'APPROVED':
@@ -126,6 +132,15 @@ export class PaymentService {
             paymentId,
             approval.pgTransactionId,
           );
+        } else {
+          this.transactionLogger.warnTransaction({
+            transactionId: paymentId,
+            type: 'PAYMENT',
+            userId,
+            orderId,
+            status: 'PG_TRANSACTION_ID_MISSING',
+            metadata: { pgResult: approval.result },
+          });
         }
         return;
       case 'REJECTED':

@@ -46,6 +46,17 @@ export class TransactionLoggerService {
     );
   }
 
+  /**
+   * 거래는 계속 진행하지만 확인이 필요한 이상을 거래 로그에 경고로 남긴다
+   * @param log 거래 로그 내용
+   */
+  warnTransaction(log: TransactionLog): void {
+    this.logger.warn(
+      JSON.stringify({ timestamp: new Date().toISOString(), ...log }),
+      'TransactionLogger',
+    );
+  }
+
   logOrderCreated(
     orderId: string,
     orderItemId: string,

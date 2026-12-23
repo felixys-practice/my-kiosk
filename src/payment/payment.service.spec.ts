@@ -13,7 +13,10 @@ import { SeatHoldExpiredError } from 'src/seat-assignment/errors/seat-hold-expir
 import { SeatAssignmentService } from 'src/seat-assignment/seat-assignment.service';
 import { TransactionLoggerService } from 'src/logger/transaction-logger.service';
 import { RefundSystemService } from 'src/refund/refund-system.service';
-import type { PaymentPgGateway } from 'src/pg/payment-pg.gateway';
+import type {
+  PaymentApprovalResult,
+  PaymentPgGateway,
+} from 'src/pg/payment-pg.gateway';
 import { PaymentRepository } from './payment.repository';
 import { PaymentService } from './payment.service';
 import { PeriodPaymentData, TimePaymentData } from './payment.types';
@@ -117,6 +120,7 @@ describe('PaymentService', () => {
     } as unknown as Mocked<SeatAssignmentService>;
     transactionLogger = {
       logTransaction: vi.fn(),
+      warnTransaction: vi.fn(),
     } as unknown as Mocked<TransactionLoggerService>;
     refundSystemService = {
       acceptPaymentMismatch: vi.fn(),
@@ -374,5 +378,45 @@ describe('PaymentService', () => {
       );
       expect(paymentRepository.createPayment).not.toHaveBeenCalled();
     });
+
+    it.each(['ACCEPTED', 'APPROVED'] as const)(
+      'PG가 %s로 응답했는데 PG 거래 ID가 없으면 거래 로그에 경고를 남기고 결제 요청은 성공한다',
+      async (result) => {
+        paymentPgGateway.requestApproval.mockResolvedValue({ result });
+
+        await expect(
+          service.requestPayment('order-1', 'user-1'),
+        ).resolves.toEqual({ paymentId: 'payment-1' });
+
+        expect(
+          transactionLogger.warnTransaction,
+        ).toHaveBeenCalledExactlyOnceWith({
+          transactionId: 'payment-1',
+          type: 'PAYMENT',
+          userId: 'user-1',
+          orderId: 'order-1',
+          status: 'PG_TRANSACTION_ID_MISSING',
+          metadata: { pgResult: result },
+        });
+        expect(paymentRepository.recordPgTransactionId).not.toHaveBeenCalled();
+        expect(paymentRepository.failRequestedPayment).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<PaymentApprovalResult>([
+      { result: 'ACCEPTED', pgTransactionId: 'pg-1' },
+      { result: 'REJECTED', reason: '카드 한도 초과' },
+      { result: 'NOT_SENT', reason: 'PG 설정 누락' },
+      { result: 'UNKNOWN', reason: '판단할 수 없는 PG 응답' },
+    ])(
+      'PG 거래 ID가 있거나 PG가 접수하지 않은 응답($result)이면 경고를 남기지 않는다',
+      async (approval) => {
+        paymentPgGateway.requestApproval.mockResolvedValue(approval);
+
+        await service.requestPayment('order-1', 'user-1');
+
+        expect(transactionLogger.warnTransaction).not.toHaveBeenCalled();
+      },
+    );
   });
 });
