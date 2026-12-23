@@ -1,36 +1,85 @@
 /**
  * 결제 E2E 전용 PG 대역
- * - 실제 PG 대신 승인 요청 응답을 테스트가 정한다
+ * - 실제 PG 대신 승인 요청의 즉시 응답을 테스트가 정한다
  * - 받은 승인 요청(결제 식별자·금액)을 기록해 테스트가 확인할 수 있게 한다
+ * - 응답 붙잡기(대기 중·시간 초과)와 응답 대신 오류(네트워크 오류)를 흉내 낸다
  */
 import type {
   PaymentApprovalRequest,
-  PaymentApprovalAccepted,
+  PaymentApprovalResult,
   PaymentPgGateway,
 } from '../../src/pg/payment-pg.gateway';
 
 /** 대역이 받은 승인 요청 기록 */
 export type PaymentApprovalCall = PaymentApprovalRequest & { calledAt: Date };
 
+/** 다음 승인 요청 하나에 적용할 동작 */
+type Planned =
+  | { kind: 'respond'; value: PaymentApprovalResult }
+  | { kind: 'throw'; error: Error };
+
+/** 정해 둔 동작이 없을 때의 응답: 접수, PG 거래 ID는 결제 식별자 */
+const acceptWithPaymentId = (
+  request: PaymentApprovalRequest,
+): PaymentApprovalResult => ({
+  result: 'ACCEPTED',
+  pgTransactionId: request.paymentId,
+});
+
 export class PaymentPgStub implements PaymentPgGateway {
   /** 받은 승인 요청 (호출 순서대로) */
   readonly approvalCalls: PaymentApprovalCall[] = [];
 
+  private plan: Planned[] = [];
+  private responseGate: Promise<void> | undefined;
+
   /**
-   * 승인 요청을 받아 접수를 응답한다
-   * - PG 거래 ID는 결제 식별자를 그대로 쓴다(기본 구현과 같다)
-   * @param request 결제 식별자와 금액
-   * @returns 접수 응답
+   * 다음 승인 요청들의 응답을 순서대로 정한다
+   * @param results 호출 순서대로 돌려줄 응답
+   * @returns 이 대역(연쇄 호출용)
    */
-  requestApproval(
-    request: PaymentApprovalRequest,
-  ): Promise<PaymentApprovalAccepted> {
-    this.approvalCalls.push({ ...request, calledAt: new Date() });
-    return Promise.resolve({ pgTransactionId: request.paymentId });
+  respondWith(...results: PaymentApprovalResult[]): this {
+    this.plan.push(
+      ...results.map((value) => ({ kind: 'respond' as const, value })),
+    );
+    return this;
   }
 
-  /** 호출 기록을 처음 상태로 되돌린다 */
+  /**
+   * 다음 승인 요청 하나를 응답 대신 오류로 끝낸다(연결 거부 등 네트워크 오류 흉내)
+   * @param error 던질 오류
+   * @returns 이 대역(연쇄 호출용)
+   */
+  failNextWith(error: Error): this {
+    this.plan.push({ kind: 'throw', error });
+    return this;
+  }
+
+  /**
+   * 테스트가 release()를 부를 때까지 응답을 붙잡는다(요청 처리 도중 상태 확인·시간 초과용)
+   * @returns 붙잡은 응답을 내보내는 함수
+   */
+  holdResponses(): () => void {
+    let release!: () => void;
+    this.responseGate = new Promise<void>((resolve) => (release = resolve));
+    return release;
+  }
+
+  async requestApproval(
+    request: PaymentApprovalRequest,
+  ): Promise<PaymentApprovalResult> {
+    this.approvalCalls.push({ ...request, calledAt: new Date() });
+    const planned = this.plan.shift();
+    if (this.responseGate) await this.responseGate;
+    if (!planned) return acceptWithPaymentId(request);
+    if (planned.kind === 'throw') throw planned.error;
+    return planned.value;
+  }
+
+  /** 호출 기록·계획·응답 붙잡기를 처음 상태로 되돌린다 */
   reset(): void {
     this.approvalCalls.length = 0;
+    this.plan = [];
+    this.responseGate = undefined;
   }
 }
