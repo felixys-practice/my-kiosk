@@ -72,6 +72,7 @@ describe('SeatAssignmentService', () => {
       findActiveByTicket: vi.fn(),
       findHeldByOrderItems: vi.fn(),
       findLatestByOrderItem: vi.fn(),
+      lockByOrderItems: vi.fn(),
       create: vi.fn(),
       updateStatus: vi.fn(),
     } as unknown as Mocked<SeatAssignmentRepository>;

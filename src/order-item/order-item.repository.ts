@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from 'src/prisma/prisma.service';
+import { PrismaService, TransactionClient } from 'src/prisma/prisma.service';
 
 @Injectable()
 export class OrderItemRepository {
@@ -7,8 +7,8 @@ export class OrderItemRepository {
 
   async createOrderItem() {}
 
-  async getOrderItem(orderId: string) {
-    return await this.prisma.orderItem.findMany({
+  async getOrderItem(orderId: string, tx?: TransactionClient) {
+    return await (tx ?? this.prisma).orderItem.findMany({
       where: { orderId },
     });
   }

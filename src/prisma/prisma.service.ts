@@ -4,7 +4,7 @@ import {
   OnModuleDestroy,
   Logger,
 } from '@nestjs/common';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 
 /**
@@ -113,11 +113,13 @@ export class PrismaService
    * 트랜잭션 헬퍼
    * - 여러 테이블에 걸친 atomic write 작업에 사용
    * @param operations 트랜잭션 내에서 실행할 콜백 함수
+   * @param options.isolationLevel 격리 수준(없으면 DB 기본값)
    * @returns 콜백 함수의 반환값
    */
   async executeTransaction<T>(
     operations: (prisma: TransactionClient) => Promise<T>,
+    options?: { isolationLevel?: Prisma.TransactionIsolationLevel },
   ): Promise<T> {
-    return this.$transaction(operations);
+    return this.$transaction(operations, options);
   }
 }

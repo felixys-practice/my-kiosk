@@ -1,10 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PaymentStatus, PaymentType, Prisma, VanType } from '@prisma/client';
 import { PrismaService, TransactionClient } from 'src/prisma/prisma.service';
-import {
-  DuplicatePaymentRequestError,
-  PaymentRequesterMismatchError,
-} from './errors';
 import { PeriodPaymentData, TimePaymentData } from './payment.types';
 import { PaymentUpdateError } from './errors/payment-update.error';
 
@@ -12,53 +8,79 @@ import { PaymentUpdateError } from './errors/payment-update.error';
 export class PaymentRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createPayment(
+  /**
+   * 주문을 만든 고객의 ID를 조회한다
+   * @param orderId 주문 ID
+   * @param tx 결제 요청 트랜잭션
+   * @returns 주문자 ID
+   */
+  async getOrdererId(orderId: string, tx: TransactionClient): Promise<string> {
+    const { userId } = await tx.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: { userId: true },
+    });
+    return userId;
+  }
+
+  /**
+   * 주문 행을 잠그고 결제할 금액을 읽는다
+   * @param orderId 주문 ID
+   * @param tx 결제 요청 트랜잭션
+   * @returns 주문의 실결제 금액
+   */
+  async lockOrder(
     orderId: string,
-    requesterId: string,
-    van: VanType,
-    now: Date,
+    tx: TransactionClient,
+  ): Promise<{ totalAmount: number }> {
+    await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
+    return tx.order.findUniqueOrThrow({
+      where: { id: orderId },
+      select: { totalAmount: true },
+    });
+  }
+
+  /**
+   * 주문에 유효 결제(종결되지 않았거나 성공한 결제)가 있는지 확인한다
+   * @param orderId 주문 ID
+   * @param tx 결제 요청 트랜잭션
+   * @returns 유효 결제가 있으면 true
+   */
+  async hasEffectivePayment(
+    orderId: string,
+    tx: TransactionClient,
+  ): Promise<boolean> {
+    const payment = await tx.payment.findFirst({
+      where: {
+        orderId,
+        status: {
+          in: [
+            PaymentStatus.PENDING,
+            PaymentStatus.REQUESTED,
+            PaymentStatus.SUCCESS,
+          ],
+        },
+      },
+      select: { id: true },
+    });
+    return payment !== null;
+  }
+
+  /**
+   * 승인 요청 중(REQUESTED)인 카드 결제를 만든다
+   * @param data 주문 ID·결제 금액·VAN·요청 시각
+   * @param tx 결제 요청 트랜잭션
+   * @returns 만든 결제
+   */
+  async createPayment(
+    data: { orderId: string; amount: number; van: VanType; requestedAt: Date },
+    tx: TransactionClient,
   ) {
-    return this.prisma.executeTransaction(async (tx) => {
-      // 주문 정보 가져오기
-      const order = await tx.order.findUniqueOrThrow({
-        where: { id: orderId },
-        select: { totalAmount: true, userId: true },
-      });
-
-      // 주문자와 요청자 아이디가 같은지 확인
-      if (order.userId !== requesterId) {
-        throw new PaymentRequesterMismatchError(orderId);
-      }
-
-      // 이중 결재 요청 제한
-      const payment = await tx.payment.findMany({
-        where: {
-          orderId,
-          status: {
-            in: [
-              PaymentStatus.PENDING,
-              PaymentStatus.REQUESTED,
-              PaymentStatus.SUCCESS,
-            ],
-          },
-        },
-        orderBy: { updatedAt: 'desc' },
-      });
-
-      if (payment.length > 0) {
-        throw new DuplicatePaymentRequestError(orderId);
-      }
-
-      return await tx.payment.create({
-        data: {
-          type: PaymentType.CARD,
-          status: PaymentStatus.REQUESTED,
-          amount: order.totalAmount,
-          orderId,
-          van,
-          requestedAt: now,
-        },
-      });
+    return tx.payment.create({
+      data: {
+        ...data,
+        type: PaymentType.CARD,
+        status: PaymentStatus.REQUESTED,
+      },
     });
   }
 

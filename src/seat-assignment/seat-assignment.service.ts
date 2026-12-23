@@ -105,7 +105,7 @@ export class SeatAssignmentService {
   }
 
   /**
-   * 결제 요청 전에 주문 항목의 선점이 점유 중인지 확인하고, 만료된 선점은 HOLD_EXPIRED로 해제한다(research R12-C)
+   * 결제 요청 때 주문 항목의 선점을 잠가 점유 중인지 확인하고, 만료된 선점은 HOLD_EXPIRED로 해제한다(research R12-C)
    * - 고정석 주문 항목 ID만 넘긴다(자유석 주문 항목은 선점이 없어 점유 중이 아닌 것으로 판정된다)
    * @param orderItemIds 고정석 주문 항목 ID 목록
    * @param now 기준 시각
@@ -117,6 +117,8 @@ export class SeatAssignmentService {
     now: Date,
     tx: TransactionClient,
   ): Promise<string[]> {
+    await this.repository.lockByOrderItems(orderItemIds, tx);
+
     const endedOrderItemIds: string[] = [];
     const expiredIds: string[] = [];
 

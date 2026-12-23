@@ -156,6 +156,24 @@ export class SeatAssignmentRepository {
   }
 
   /**
+   * 주문 항목들의 배정 행을 id 오름차순으로 잠근다
+   * @param orderItemIds 주문 항목 ID 목록
+   * @param tx 트랜잭션 클라이언트
+   */
+  async lockByOrderItems(
+    orderItemIds: string[],
+    tx: TransactionClient,
+  ): Promise<void> {
+    await tx.$queryRaw`
+      SELECT id
+        FROM seat_assignments
+       WHERE order_item_id IN (${Prisma.join(orderItemIds)})
+       ORDER BY id
+         FOR UPDATE
+    `;
+  }
+
+  /**
    * 주문 항목의 가장 최근 배정을 상태와 무관하게 조회한다
    * @param orderItemId 주문 항목 ID
    * @param tx 트랜잭션 클라이언트
