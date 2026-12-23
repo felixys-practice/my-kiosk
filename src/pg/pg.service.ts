@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { TransactionLoggerService } from '../logger/transaction-logger.service';
 import { PgCancelQueryResult, PgCancelSendResult } from './pg.types';
 import { PG_CANCEL_CLIENT } from './pg-cancel.client';
 import type {
@@ -8,23 +7,12 @@ import type {
   PgCancelRequest,
   PgRawResponse,
 } from './pg-cancel.client';
-
-/**
- * 오류 메시지를 꺼낸다
- * @param error 잡은 오류
- * @returns 메시지
- */
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-/** PG 응답 제한 시간 초과 표시 */
-const timedOut = Symbol('PG 응답 시간 초과');
+import { callPg } from './pg-call';
+import type { PgCallOutcome } from './pg-call';
 
 @Injectable()
 export class PgService {
   constructor(
-    private readonly transactionLoggerService: TransactionLoggerService,
     @Inject(PG_CANCEL_CLIENT) private readonly cancelClient: PgCancelClient,
     private readonly configService: ConfigService,
   ) {}
@@ -40,22 +28,12 @@ export class PgService {
       return { result: 'NOT_SENT', reason: 'PG 미연동' };
     }
 
-    // PG 원래 응답을 응답 제한 시간 안에 받는다. 시간 초과는 PG 도달 여부를 모르므로 결과 불명이다
-    let response: PgRawResponse | typeof timedOut;
-    try {
-      response = await this.withinPgTimeout((signal) =>
-        this.cancelClient.send(request, signal),
-      );
-    } catch (error) {
-      // 전송 중 예외는 PG 도달 여부를 모르므로 결과 불명이다(보내기 전 실패가 확인된 경우만 NOT_SENT)
-      return {
-        result: 'UNKNOWN',
-        reason: `PG 송신 오류: ${errorMessage(error)}`,
-      };
-    }
-    if (response === timedOut) {
-      return { result: 'UNKNOWN', reason: 'PG 송신 응답 시간 초과' };
-    }
+    // 전송 중 예외와 시간 초과는 PG 도달 여부를 모르므로 결과 불명이다(보내기 전 실패가 확인된 경우만 NOT_SENT)
+    const outcome = await this.callRefundPg('PG 송신', (signal) =>
+      this.cancelClient.send(request, signal),
+    );
+    if (!outcome.ok) return { result: 'UNKNOWN', reason: outcome.reason };
+    const response = outcome.value;
 
     // 정상 HTTP 상태(2xx)가 아니면 본문을 지급 근거로 쓰지 않고 결과 불명으로 둔다
     const body = response.body;
@@ -107,22 +85,12 @@ export class PgService {
       return { result: 'QUERY_ERROR', reason: 'PG 미연동' };
     }
 
-    // PG 원래 응답을 응답 제한 시간 안에 받는다. 시간 초과는 결과를 알 수 없으므로 조회 오류다
-    let response: PgRawResponse | typeof timedOut;
-    try {
-      response = await this.withinPgTimeout((signal) =>
-        this.cancelClient.inquire(request, signal),
-      );
-    } catch (error) {
-      // 조회 중 예외는 결과를 알 수 없으므로 조회 오류다
-      return {
-        result: 'QUERY_ERROR',
-        reason: `PG 조회 오류: ${errorMessage(error)}`,
-      };
-    }
-    if (response === timedOut) {
-      return { result: 'QUERY_ERROR', reason: 'PG 조회 응답 시간 초과' };
-    }
+    // 조회 중 예외와 시간 초과는 결과를 알 수 없으므로 조회 오류다
+    const outcome = await this.callRefundPg('PG 조회', (signal) =>
+      this.cancelClient.inquire(request, signal),
+    );
+    if (!outcome.ok) return { result: 'QUERY_ERROR', reason: outcome.reason };
+    const response = outcome.value;
 
     // PG가 미접수를 확정한 응답만 NOT_FOUND다. 일반 HTTP 404는 미접수 근거가 아니다
     if (
@@ -162,52 +130,14 @@ export class PgService {
     };
   }
 
-  /**
-   * PG 호출을 응답 제한 시간(refund.pgTimeoutSeconds) 안에 끝낸다
-   * - 시간이 지나면 호출을 중단(abort)하고 timedOut을 돌려준다
-   * @param call 중단 신호를 받아 PG를 호출하는 함수
-   * @returns PG 원래 응답, 시간 초과면 timedOut
-   */
-  private async withinPgTimeout(
+  private callRefundPg(
+    label: string,
     call: (signal: AbortSignal) => Promise<PgRawResponse>,
-  ): Promise<PgRawResponse | typeof timedOut> {
-    const controller = new AbortController();
-    const timeoutMs =
-      this.configService.get<number>('refund.pgTimeoutSeconds')! * 1000;
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<typeof timedOut>((resolve) => {
-      timer = setTimeout(() => {
-        // 시간 초과를 먼저 확정한 뒤 호출을 중단한다(중단에 반응해 거부하는 전송 계층이 먼저 끝나지 않게)
-        resolve(timedOut);
-        controller.abort();
-      }, timeoutMs);
-    });
-    try {
-      return await Promise.race([call(controller.signal), timeout]);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  // PG 결제 승인 요청
-  async requestPaymentApproval(
-    orderId: string,
-    orderItemId: string,
-    userId: string,
-    amount: number,
-  ) {
-    // TODO: PG 결제 승인 요청
-    await new Promise<void>((resolve) => {
-      setTimeout(() => {
-        resolve();
-      }, 500);
-    });
-
-    this.transactionLoggerService.logPaymentRequest(
-      orderId,
-      userId,
-      amount,
-      'POST',
+  ): Promise<PgCallOutcome<PgRawResponse>> {
+    return callPg(
+      label,
+      this.configService.get<number>('refund.pgTimeoutSeconds')!,
+      call,
     );
   }
 }

@@ -1,29 +1,16 @@
 import { vi } from 'vitest';
 import { ConfigService } from '@nestjs/config';
-import { TransactionLoggerService } from '../logger/transaction-logger.service';
 import { PgService } from './pg.service';
 import {
   PgCancelClient,
   PgRawResponse,
   UnconfiguredPgCancelClient,
 } from './pg-cancel.client';
+import { rejectOnAbort } from '../../test/helpers/reject-on-abort';
 
 /**
  * 원래 응답을 미리 정해 두는 PG 전송 계층 대역
  */
-/**
- * 중단 신호를 받으면 AbortError로 거부하고, 그 전에는 응답하지 않는 전송 계층 응답
- * @param signal 중단 신호
- * @returns 응답하지 않는 Promise
- */
-function rejectOnAbort(signal: AbortSignal): Promise<PgRawResponse> {
-  return new Promise<PgRawResponse>((_resolve, reject) => {
-    signal.addEventListener('abort', () =>
-      reject(new DOMException('aborted', 'AbortError')),
-    );
-  });
-}
-
 class FakePgCancelClient implements PgCancelClient {
   configured = true;
   sendResponse: (signal: AbortSignal) => Promise<PgRawResponse> = () =>
@@ -58,12 +45,7 @@ describe('PgService', () => {
       get: (path: string) =>
         path === 'refund.pgTimeoutSeconds' ? pgTimeoutSeconds : undefined,
     } as unknown as ConfigService;
-    const transactionLogger = {
-      logTransaction: vi.fn(),
-      logPaymentRequest: vi.fn(),
-      logRefundRequest: vi.fn(),
-    } as unknown as TransactionLoggerService;
-    service = new PgService(transactionLogger, client, configService);
+    service = new PgService(client, configService);
   });
 
   describe('PG 취소 조회 결과 분류 (API 계약 §8)', () => {
@@ -183,11 +165,9 @@ describe('PgService', () => {
     });
 
     it('PG 미연동 상태의 조회 결과는 QUERY_ERROR다', async () => {
-      const unconfigured = new PgService(
-        {} as TransactionLoggerService,
-        new UnconfiguredPgCancelClient(),
-        { get: () => pgTimeoutSeconds } as unknown as ConfigService,
-      );
+      const unconfigured = new PgService(new UnconfiguredPgCancelClient(), {
+        get: () => pgTimeoutSeconds,
+      } as unknown as ConfigService);
 
       await expect(
         unconfigured.inquireCancel(cancelRequest),
@@ -234,11 +214,9 @@ describe('PgService', () => {
     const sendRequest = { paymentCancelId: 'payment-cancel-1', amount: 10000 };
 
     it('PG 미연동 상태의 취소 전송 결과는 NOT_SENT다', async () => {
-      const unconfigured = new PgService(
-        {} as TransactionLoggerService,
-        new UnconfiguredPgCancelClient(),
-        { get: () => pgTimeoutSeconds } as unknown as ConfigService,
-      );
+      const unconfigured = new PgService(new UnconfiguredPgCancelClient(), {
+        get: () => pgTimeoutSeconds,
+      } as unknown as ConfigService);
 
       await expect(unconfigured.sendCancel(sendRequest)).resolves.toMatchObject(
         { result: 'NOT_SENT' },

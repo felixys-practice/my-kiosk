@@ -93,23 +93,6 @@ export class TransactionLoggerService {
     });
   }
 
-  logPaymentRequest(
-    orderId: string,
-    userId: string,
-    amount: number,
-    paymentMethod: string,
-  ): void {
-    this.logTransaction({
-      transactionId: `PAY-${orderId}-${Date.now()}`,
-      type: 'PAYMENT',
-      userId,
-      orderId,
-      amount,
-      status: 'REQUEST',
-      metadata: { paymentMethod },
-    });
-  }
-
   logRefund(
     paymentCancelId: string,
     orderId: string,

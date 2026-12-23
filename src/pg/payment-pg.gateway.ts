@@ -21,7 +21,6 @@ export type PaymentApprovalResult =
 /**
  * 결제 도메인이 쓰는 PG 승인 포트
  * - E2E는 이 토큰만 테스트 대역(test/helpers/payment-pg.stub.ts)으로 바꾼다
- * - 구현이 예외를 던지거나 응답 제한 시간을 넘기면 결제 서비스는 UNKNOWN으로 본다
  */
 export interface PaymentPgGateway {
   /** PG에 결제 승인을 요청한다 */

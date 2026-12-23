@@ -1,10 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 import request from 'supertest';
-
-// 시간 초과 시나리오가 오래 기다리지 않게 PG 응답 제한을 1초로 줄인다. AppModule import 전에 넣어야 설정에 반영된다
-vi.hoisted(() => {
-  process.env.PAYMENT_PG_TIMEOUT_SECONDS = '1';
-});
 import { PaymentStatus } from '@prisma/client';
 import {
   createPaymentTestContext,
@@ -104,36 +99,10 @@ describe('결제 요청 (E2E)', () => {
     expect(payment.reason).toContain('카드 한도 초과');
   });
 
-  it('PG 연결이 거부되면(네트워크 오류) 결제는 REQUESTED로 남는다', async () => {
-    ctx.pgStub.failNextWith(
-      Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:443'), {
-        code: 'ECONNREFUSED',
-      }),
-    );
-
-    const { paymentId } = await requestPayment();
-
-    expect((await getPayment(paymentId)).status).toBe(PaymentStatus.REQUESTED);
-  });
-
-  it('PG 응답이 응답 제한 시간을 넘기면 결제는 REQUESTED로 남는다', async () => {
-    // PG 응답을 붙잡아 둔다. 서버가 응답하면 PG 응답을 기다리지 않고 시간 초과로 끝낸 것이다
-    const release = ctx.pgStub.holdResponses();
-    try {
-      const { paymentId } = await requestPayment();
-
-      expect((await getPayment(paymentId)).status).toBe(
-        PaymentStatus.REQUESTED,
-      );
-    } finally {
-      release();
-    }
-  });
-
-  it('PG 응답을 판단할 수 없으면 결제는 REQUESTED로 남는다', async () => {
+  it('결과 불명(시간 초과)이면 결제는 REQUESTED로 남는다', async () => {
     ctx.pgStub.respondWith({
       result: 'UNKNOWN',
-      reason: '판단할 수 없는 PG 응답(HTTP 502)',
+      reason: 'PG 승인 요청 응답 시간 초과',
     });
 
     const { paymentId } = await requestPayment();

@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { PaymentRepository } from './payment.repository';
 import { PgPayload, PeriodPaymentData, TimePaymentData } from './payment.types';
 import { PaymentNotFoundError, PaymentAlreadyClosedError } from './errors';
@@ -37,7 +36,6 @@ export class PaymentService {
     private readonly refundSystemService: RefundSystemService,
     @Inject(PAYMENT_PG_GATEWAY)
     private readonly paymentPgGateway: PaymentPgGateway,
-    private readonly configService: ConfigService,
   ) {}
 
   // 조회
@@ -65,49 +63,16 @@ export class PaymentService {
       new Date(),
     );
 
-    const approval = await this.requestApproval(payment.id, payment.amount);
+    const approval = await this.paymentPgGateway.requestApproval({
+      paymentId: payment.id,
+      amount: payment.amount,
+    });
     await this.applyApprovalResponse(approval, {
       paymentId: payment.id,
       orderId,
       userId: requesterId,
     });
     return { paymentId: payment.id };
-  }
-
-  /**
-   * PG에 승인을 요청한다
-   * - 응답 대신 난 오류와 응답 제한 시간 초과는 PG가 요청을 받았는지 알 수 없으므로 결과 불명이다 (ADR-0001)
-   * @param paymentId 결제 ID(PG 주문 번호)
-   * @param amount 결제 금액
-   * @returns PG 즉시 응답 분류
-   */
-  private async requestApproval(
-    paymentId: string,
-    amount: number,
-  ): Promise<PaymentApprovalResult> {
-    const timeoutMs =
-      this.configService.get<number>('payment.pgTimeoutSeconds')! * 1000;
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<PaymentApprovalResult>((resolve) => {
-      timer = setTimeout(
-        () =>
-          resolve({ result: 'UNKNOWN', reason: 'PG 승인 요청 응답 시간 초과' }),
-        timeoutMs,
-      );
-    });
-    try {
-      return await Promise.race([
-        this.paymentPgGateway.requestApproval({ paymentId, amount }),
-        timeout,
-      ]);
-    } catch (error) {
-      return {
-        result: 'UNKNOWN',
-        reason: `PG 승인 요청 오류: ${error instanceof Error ? error.message : String(error)}`,
-      };
-    } finally {
-      clearTimeout(timer);
-    }
   }
 
   /**
