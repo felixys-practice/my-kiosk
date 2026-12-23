@@ -2,6 +2,7 @@
 import { vi, type Mocked } from 'vitest';
 import {
   PaymentStatus,
+  Prisma,
   SeatReleaseReason,
   SeatType,
   TicketType,
@@ -16,6 +17,10 @@ import type {
   PaymentApprovalResult,
   PaymentPgGateway,
 } from 'src/pg/payment-pg.gateway';
+import {
+  DuplicatePaymentRequestError,
+  PaymentRequesterMismatchError,
+} from './errors';
 import { PaymentRepository } from './payment.repository';
 import { PaymentService } from './payment.service';
 import { PeriodPaymentData, TimePaymentData } from './payment.types';
@@ -378,6 +383,48 @@ describe('PaymentService', () => {
         tx,
       );
       expect(paymentRepository.createPayment).not.toHaveBeenCalled();
+    });
+
+    it('요청자가 주문자가 아니면 주문 행을 잠그기 전에 PaymentRequesterMismatchError다', async () => {
+      await expect(
+        service.requestPayment('order-1', 'user-2'),
+      ).rejects.toBeInstanceOf(PaymentRequesterMismatchError);
+
+      expect(paymentRepository.lockOrder).not.toHaveBeenCalled();
+      expect(seatAssignmentService.releaseEndedHolds).not.toHaveBeenCalled();
+      expect(paymentRepository.createPayment).not.toHaveBeenCalled();
+    });
+
+    it('주문에 유효 결제가 있으면 PG에 요청하지 않고 DuplicatePaymentRequestError다', async () => {
+      paymentRepository.hasEffectivePayment.mockResolvedValue(true);
+
+      await expect(
+        service.requestPayment('order-1', 'user-1'),
+      ).rejects.toBeInstanceOf(DuplicatePaymentRequestError);
+
+      expect(paymentRepository.createPayment).not.toHaveBeenCalled();
+      expect(paymentPgGateway.requestApproval).not.toHaveBeenCalled();
+    });
+
+    it('주문 행을 잠근 뒤 선점을 확인하고, 그 뒤 유효 결제를 확인해 READ COMMITTED 트랜잭션에서 결제를 만든다', async () => {
+      paymentPgGateway.requestApproval.mockResolvedValue({
+        result: 'ACCEPTED',
+        pgTransactionId: 'pg-1',
+      });
+
+      await service.requestPayment('order-1', 'user-1');
+
+      const callOrder = [
+        paymentRepository.lockOrder,
+        seatAssignmentService.releaseEndedHolds,
+        paymentRepository.hasEffectivePayment,
+        paymentRepository.createPayment,
+      ].map((step) => vi.mocked(step).mock.invocationCallOrder[0]);
+      expect(callOrder).toEqual([...callOrder].sort((a, b) => a - b));
+      expect(prisma.executeTransaction).toHaveBeenCalledExactlyOnceWith(
+        expect.any(Function),
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      );
     });
 
     it.each(['ACCEPTED', 'APPROVED'] as const)(

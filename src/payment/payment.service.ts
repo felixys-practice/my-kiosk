@@ -54,7 +54,7 @@ export class PaymentService {
    * 결제를 요청한다(VAN 승인 요청)
    * - 결재 요청
    * @param orderId 주문 ID
-   * @param requesterId 결제를 요청한 사용자 ID(주문자와 같아야 한다)
+   * @param requesterId 결제를 요청한 고객 ID(주문자와 같아야 한다)
    * @returns 생성한 결제 ID
    * @throws PaymentRequesterMismatchError 요청자가 주문자가 아닐 때
    * @throws SeatHoldExpiredError 고정석 선점이 만료·해제됐을 때
@@ -78,7 +78,7 @@ export class PaymentService {
   /**
    * 주문 행과 선점 행을 잠그고 검사를 통과한 주문의 결제를 만든다 (결제 설계 5-1, 5-3)
    * @param orderId 주문 ID
-   * @param requesterId 결제를 요청한 사용자 ID
+   * @param requesterId 결제를 요청한 고객 ID
    * @returns 커밋된 결제
    */
   private async createRequestedPayment(orderId: string, requesterId: string) {

@@ -500,6 +500,15 @@ describe('SeatAssignmentService', () => {
       );
 
       expect(ended).toEqual(['item-expired', 'item-released', 'item-none']);
+      expect(repository.lockByOrderItems).toHaveBeenCalledExactlyOnceWith(
+        ['item-expired', 'item-occupying', 'item-released', 'item-none'],
+        tx,
+      );
+      expect(
+        repository.lockByOrderItems.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        repository.findLatestByOrderItem.mock.invocationCallOrder[0],
+      );
       expect(repository.updateStatus).toHaveBeenCalledTimes(1);
       expect(repository.updateStatus).toHaveBeenCalledWith(
         ['a-expired'],
