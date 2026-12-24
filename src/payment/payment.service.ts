@@ -260,11 +260,13 @@ export class PaymentService {
   }
 
   /**
-   * 주문의 고정석 선점이 모두 점유 중인지 잠그고 확인하며, 만료된 선점은 HOLD_EXPIRED로 해제한다
+   * 이 주문이 잡아 둔 고정석 선점이 아직 점유 중인지 잠그고 확인한다
+   * - 다른 주문의 선점은 확인하지 않는다(좌석이 비어 있는지는 주문 생성 때 확인한다)
+   * - 확인하다가 발견한 만료된 선점은 HOLD_EXPIRED로 해제한다
    * @param orderId 주문 ID
    * @param now 만료 판정 기준 시각
    * @param tx 결제 요청 트랜잭션
-   * @returns 점유 중인 선점이 없는 고정석 항목이 하나라도 있으면 true(만료·해제·기록 없음·이미 활성화)
+   * @returns 점유 중인 선점이 없는 고정석 항목이 있어 결제를 진행할 수 없으면 true(만료·해제·기록 없음·이미 활성화)
    */
   private async checkOrderHoldsAndReleaseExpired(
     orderId: string,
