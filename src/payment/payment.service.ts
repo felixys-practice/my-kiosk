@@ -95,7 +95,7 @@ export class PaymentService {
         const order = await this.paymentRepository.lockOrder(orderId, tx);
 
         const now = new Date();
-        const hasEndedHold = await this.releaseEndedHoldsOfOrder(
+        const hasEndedHold = await this.checkOrderHoldsAndReleaseExpired(
           orderId,
           now,
           tx,
@@ -260,13 +260,13 @@ export class PaymentService {
   }
 
   /**
-   * 주문의 고정석 선점을 잠그고 만료된 선점을 HOLD_EXPIRED로 해제한다
+   * 주문의 고정석 선점이 모두 점유 중인지 잠그고 확인하며, 만료된 선점은 HOLD_EXPIRED로 해제한다
    * @param orderId 주문 ID
    * @param now 만료 판정 기준 시각
    * @param tx 결제 요청 트랜잭션
-   * @returns 만료되었거나 이미 해제된 선점이 있으면 true
+   * @returns 점유 중인 선점이 없는 고정석 항목이 하나라도 있으면 true(만료·해제·기록 없음·이미 활성화)
    */
-  private async releaseEndedHoldsOfOrder(
+  private async checkOrderHoldsAndReleaseExpired(
     orderId: string,
     now: Date,
     tx: TransactionClient,
@@ -277,11 +277,12 @@ export class PaymentService {
       .map((item) => item.id);
     if (fixedItemIds.length === 0) return false;
 
-    const endedItemIds = await this.seatAssignmentService.releaseEndedHolds(
-      fixedItemIds,
-      now,
-      tx,
-    );
+    const endedItemIds =
+      await this.seatAssignmentService.checkHoldsAndReleaseExpired(
+        fixedItemIds,
+        now,
+        tx,
+      );
     return endedItemIds.length > 0;
   }
 

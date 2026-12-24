@@ -123,7 +123,7 @@ describe('PaymentService', () => {
     seatAssignmentService = {
       activateByOrderItem: vi.fn().mockResolvedValue(true),
       releaseByOrderItems: vi.fn(),
-      releaseEndedHolds: vi.fn().mockResolvedValue([]),
+      checkHoldsAndReleaseExpired: vi.fn().mockResolvedValue([]),
     } as unknown as Mocked<SeatAssignmentService>;
     transactionLogger = {
       logTransaction: vi.fn(),
@@ -370,18 +370,18 @@ describe('PaymentService', () => {
 
   describe('requestPayment', () => {
     it('결제 요청 시 점유가 끝난 선점이 있으면 VAN 요청 전에 SeatHoldExpiredError다', async () => {
-      seatAssignmentService.releaseEndedHolds.mockResolvedValue(['item-fixed']);
+      seatAssignmentService.checkHoldsAndReleaseExpired.mockResolvedValue([
+        'item-fixed',
+      ]);
 
       await expect(
         service.requestPayment('order-1', 'user-1'),
       ).rejects.toBeInstanceOf(SeatHoldExpiredError);
 
       // 고정석 주문 항목만 확인하고, 결제는 만들지 않는다
-      expect(seatAssignmentService.releaseEndedHolds).toHaveBeenCalledWith(
-        ['item-fixed'],
-        expect.any(Date),
-        tx,
-      );
+      expect(
+        seatAssignmentService.checkHoldsAndReleaseExpired,
+      ).toHaveBeenCalledWith(['item-fixed'], expect.any(Date), tx);
       expect(paymentRepository.createPayment).not.toHaveBeenCalled();
     });
 
@@ -391,7 +391,9 @@ describe('PaymentService', () => {
       ).rejects.toBeInstanceOf(PaymentRequesterMismatchError);
 
       expect(paymentRepository.lockOrder).not.toHaveBeenCalled();
-      expect(seatAssignmentService.releaseEndedHolds).not.toHaveBeenCalled();
+      expect(
+        seatAssignmentService.checkHoldsAndReleaseExpired,
+      ).not.toHaveBeenCalled();
       expect(paymentRepository.createPayment).not.toHaveBeenCalled();
     });
 
@@ -416,7 +418,7 @@ describe('PaymentService', () => {
 
       const callOrder = [
         paymentRepository.lockOrder,
-        seatAssignmentService.releaseEndedHolds,
+        seatAssignmentService.checkHoldsAndReleaseExpired,
         paymentRepository.hasEffectivePayment,
         paymentRepository.createPayment,
       ].map((step) => vi.mocked(step).mock.invocationCallOrder[0]);

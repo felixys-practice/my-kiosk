@@ -110,9 +110,9 @@ export class SeatAssignmentService {
    * @param orderItemIds 고정석 주문 항목 ID 목록
    * @param now 기준 시각
    * @param tx 트랜잭션 클라이언트
-   * @returns 점유가 끝난(만료·해제·없음) 선점의 주문 항목 ID 목록
+   * @returns 점유 중인 선점이 없는(만료·해제·기록 없음·이미 활성화) 주문 항목 ID 목록
    */
-  async releaseEndedHolds(
+  async checkHoldsAndReleaseExpired(
     orderItemIds: string[],
     now: Date,
     tx: TransactionClient,
