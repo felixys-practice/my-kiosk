@@ -117,6 +117,7 @@ export class SeatAssignmentService {
     now: Date,
     tx: TransactionClient,
   ): Promise<string[]> {
+    // 잠그지 않으면 확인한 직후 다른 트랜잭션이 선점을 해제해, 이미 풀린 좌석의 결제가 만들어질 수 있다
     await this.repository.lockByOrderItems(orderItemIds, tx);
 
     const endedOrderItemIds: string[] = [];
