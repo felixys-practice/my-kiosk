@@ -21,7 +21,7 @@ T006은 적용 대상이 아니다(처리 내용은 T006 아래 기록).
 
 **함수 이름 변경**(커밋 `266e55d`): 완료된 task의 설명과 기록에 남은 옛 이름은 당시 기록이라 그대로 둔다.
 현재 이름은 `isValidAssignment` → `isOccupyingAssignment`, `getInvalidReleaseReason` → `getExpiredReleaseReason`,
-`findValidBySeat` → `findOccupyingBySeat`, `releaseInvalidHolds` → `releaseEndedHolds`,
+`findValidBySeat` → `findOccupyingBySeat`, `releaseInvalidHolds` → `releaseEndedHolds` → `checkHoldsAndReleaseExpired`(`266e55d` 이후 다시 변경),
 `assertSeatHoldsValid` → `assertSeatHoldsOccupying`이다.
 
 ## 형식: `[ID] [P?] [Story] 설명`

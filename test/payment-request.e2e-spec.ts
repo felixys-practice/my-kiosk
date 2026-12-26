@@ -1,10 +1,16 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 import request from 'supertest';
-import { PaymentStatus } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import {
+  PaymentStatus,
+  SeatAssignmentStatus,
+  SeatReleaseReason,
+} from '@prisma/client';
 import {
   createPaymentTestContext,
   PaymentTestContext,
 } from './helpers/payment-test-context';
+import { sendWhileRowLocked } from './helpers/row-lock';
 
 /** 결제 조회 응답 중 이 테스트가 보는 필드 */
 type PaymentView = {
@@ -12,6 +18,53 @@ type PaymentView = {
   reason: string | null;
   pgTransactionId: string | null;
 };
+
+/**
+ * 주문자가 결제 요청을 보낸다(응답 상태는 확인하지 않는다)
+ * @param ctx 결제 E2E 컨텍스트
+ * @param orderId 주문 ID
+ * @returns HTTP 응답
+ */
+async function postPayment(
+  ctx: PaymentTestContext,
+  orderId: string,
+): Promise<request.Response> {
+  return request(ctx.server)
+    .post('/payments')
+    .set('Authorization', `Bearer ${ctx.customer.token}`)
+    .send({ orderId, userId: ctx.customer.id });
+}
+
+/**
+ * 주문 행을 잠가 결제 요청 두 건이 함께 진행 중인 상태를 만든 뒤 풀어 준다
+ * @param ctx 결제 E2E 컨텍스트
+ * @param orderId 주문 ID
+ * @returns 두 요청의 HTTP 응답
+ */
+async function postPaymentTwiceAtOnce(
+  ctx: PaymentTestContext,
+  orderId: string,
+): Promise<request.Response[]> {
+  return sendWhileRowLocked(
+    ctx.prisma,
+    (tx) =>
+      tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`,
+    () => [postPayment(ctx, orderId), postPayment(ctx, orderId)],
+  );
+}
+
+/**
+ * 응답 두 건 중 하나는 성공하고 하나는 중복 결제로 거부됐는지 확인한다
+ * @param responses 동시에 보낸 결제 요청의 응답
+ */
+function expectOnlyOneAccepted(responses: request.Response[]): void {
+  expect(responses.map((response) => response.status).sort()).toEqual([
+    201, 409,
+  ]);
+  expect(
+    responses.find((response) => response.status === 409)?.body.error.code,
+  ).toBe('DuplicatePaymentRequestError');
+}
 
 describe('결제 요청 (E2E)', () => {
   let ctx: PaymentTestContext;
@@ -37,12 +90,9 @@ describe('결제 요청 (E2E)', () => {
     order?: Parameters<PaymentTestContext['orderWithFixedSeat']>[0],
   ): Promise<{ paymentId: string; amount: number }> {
     const { orderId, amount } = await ctx.orderWithFixedSeat(order);
-    const { body } = await request(ctx.server)
-      .post('/payments')
-      .set('Authorization', `Bearer ${ctx.customer.token}`)
-      .send({ orderId, userId: ctx.customer.id })
-      .expect(201);
-    return { paymentId: body.data.paymentId as string, amount };
+    const response = await postPayment(ctx, orderId);
+    expect(response.status).toBe(201);
+    return { paymentId: response.body.data.paymentId as string, amount };
   }
 
   /**
@@ -56,6 +106,28 @@ describe('결제 요청 (E2E)', () => {
       .set('Authorization', `Bearer ${ctx.customer.token}`)
       .expect(200);
     return body.data as PaymentView;
+  }
+
+  /**
+   * 주문의 선점 유효시간을 과거로 바꾼다
+   * @param orderId 주문 ID
+   */
+  async function expireHolds(orderId: string): Promise<void> {
+    await ctx.prisma.seatAssignment.updateMany({
+      where: { orderItem: { orderId } },
+      data: { heldUntil: new Date(Date.now() - 1000) },
+    });
+  }
+
+  /**
+   * 고정석 1석 주문의 선점을 조회한다
+   * @param orderId 주문 ID
+   * @returns 저장된 선점
+   */
+  async function findHold(orderId: string) {
+    return ctx.prisma.seatAssignment.findFirstOrThrow({
+      where: { orderItem: { orderId } },
+    });
   }
 
   it('주문자가 결제를 요청하고 PG가 접수를 응답하면 결제 조회 결과가 REQUESTED다', async () => {
@@ -72,11 +144,7 @@ describe('결제 요청 (E2E)', () => {
     const release = ctx.pgStub.holdResponses();
     const { orderId } = await ctx.orderWithFixedSeat();
 
-    const inFlight = request(ctx.server)
-      .post('/payments')
-      .set('Authorization', `Bearer ${ctx.customer.token}`)
-      .send({ orderId, userId: ctx.customer.id })
-      .then((res) => res);
+    const inFlight = postPayment(ctx, orderId);
     try {
       await vi.waitFor(() => expect(ctx.pgStub.approvalCalls).toHaveLength(1));
       const { paymentId } = ctx.pgStub.approvalCalls[0];
@@ -146,5 +214,174 @@ describe('결제 요청 (E2E)', () => {
       'PG-ACCEPTED-1',
     );
     expect((await getPayment(withoutId.paymentId)).pgTransactionId).toBeNull();
+  });
+
+  it.each([
+    ['고정석', 'orderWithFixedSeat'],
+    ['자유석', 'orderWithFreeSeat'],
+  ] as const)(
+    '같은 %s 주문에 결제 요청 두 건이 동시에 오면 하나만 성공하고 유효 결제는 1건이다 (P-INV-01)',
+    async (_seat, createOrder) => {
+      const { orderId } = await ctx[createOrder]();
+
+      const responses = await postPaymentTwiceAtOnce(ctx, orderId);
+
+      expectOnlyOneAccepted(responses);
+      const payments = await ctx.prisma.payment.findMany({
+        where: { orderId },
+      });
+      expect(payments.map((payment) => payment.status)).toEqual([
+        PaymentStatus.REQUESTED,
+      ]);
+      expect(ctx.pgStub.approvalCalls).toHaveLength(1);
+    },
+  );
+
+  it('다른 트랜잭션이 선점을 해제하는 중이면 해제 결과를 기다렸다가 409로 거부한다', async () => {
+    const { orderId } = await ctx.orderWithFixedSeat();
+    const holdOfOrder = { orderItem: { orderId } };
+
+    const [response] = await sendWhileRowLocked(
+      ctx.prisma,
+      (tx) =>
+        tx.seatAssignment.updateMany({
+          where: holdOfOrder,
+          data: {
+            status: SeatAssignmentStatus.RELEASED,
+            releasedAt: new Date(),
+            releaseReason: SeatReleaseReason.HOLD_EXPIRED,
+          },
+        }),
+      () => [postPayment(ctx, orderId)],
+    );
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('SeatHoldExpiredError');
+    expect(await ctx.prisma.payment.count({ where: { orderId } })).toBe(0);
+  });
+
+  it('선점 유효시간이 지난 주문의 결제 요청은 409이고, 만료된 선점은 해제된 상태로 저장된다', async () => {
+    const { orderId } = await ctx.orderWithFixedSeat();
+    await expireHolds(orderId);
+
+    const response = await postPayment(ctx, orderId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('SeatHoldExpiredError');
+    expect(await findHold(orderId)).toMatchObject({
+      status: SeatAssignmentStatus.RELEASED,
+      releaseReason: SeatReleaseReason.HOLD_EXPIRED,
+    });
+    expect(await ctx.prisma.payment.count({ where: { orderId } })).toBe(0);
+  });
+
+  it('선점이 이미 해제된 주문의 결제 요청은 409다', async () => {
+    const { orderId } = await ctx.orderWithFixedSeat();
+    await request(ctx.server)
+      .patch(`/orders/${orderId}/cancel`)
+      .set('Authorization', `Bearer ${ctx.customer.token}`)
+      .expect(200);
+
+    const response = await postPayment(ctx, orderId);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('SeatHoldExpiredError');
+  });
+
+  it('앞 결제가 FAILED가 된 뒤에는 같은 주문으로 다시 결제를 요청할 수 있다', async () => {
+    ctx.pgStub.respondWith({ result: 'REJECTED', reason: '카드 한도 초과' });
+    const { orderId } = await ctx.orderWithFixedSeat();
+    const first = await postPayment(ctx, orderId);
+    expect((await getPayment(first.body.data.paymentId as string)).status).toBe(
+      PaymentStatus.FAILED,
+    );
+
+    const second = await postPayment(ctx, orderId);
+
+    expect(second.status).toBe(201);
+    expect(
+      (await getPayment(second.body.data.paymentId as string)).status,
+    ).toBe(PaymentStatus.REQUESTED);
+  });
+
+  it('주문자가 아닌 사람의 결제 요청은 403이고 만료된 선점도 바꾸지 않는다', async () => {
+    const { orderId } = await ctx.orderWithFixedSeat();
+    await expireHolds(orderId);
+
+    const response = await request(ctx.server)
+      .post('/payments')
+      .set('Authorization', `Bearer ${ctx.customer.token}`)
+      .send({ orderId, userId: randomUUID() });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('PaymentRequesterMismatchError');
+    expect((await findHold(orderId)).status).toBe(SeatAssignmentStatus.HELD);
+  });
+
+  it('선점이 여러 개면 id 오름차순으로 잠근다', async () => {
+    const { orderId } = await ctx.orderWithFixedSeat({ seatCount: 2 });
+    // 저장 순서와 주문 항목 순서를 모두 id 순서와 반대로 만들어, 정렬이 없으면 last를 먼저 잠그게 한다
+    const holds = await ctx.prisma.seatAssignment.findMany({
+      where: { orderItem: { orderId } },
+      orderBy: { orderItemId: 'asc' },
+    });
+    const last = `f${holds[0].id.slice(1)}`;
+    const first = `0${holds[1].id.slice(1)}`;
+    await ctx.prisma.seatAssignment.update({
+      where: { id: holds[0].id },
+      data: { id: last },
+    });
+    await ctx.prisma.seatAssignment.update({
+      where: { id: holds[1].id },
+      data: { id: first },
+    });
+
+    const [response] = await sendWhileRowLocked(
+      ctx.prisma,
+      (tx) =>
+        tx.$queryRaw`SELECT id FROM seat_assignments WHERE id = ${first} FOR UPDATE`,
+      () => [postPayment(ctx, orderId)],
+      async (tx) => {
+        const unlocked = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM seat_assignments WHERE id = ${last} FOR UPDATE SKIP LOCKED`;
+        expect(unlocked).toEqual([{ id: last }]);
+      },
+    );
+
+    expect(response.status).toBe(201);
+  });
+});
+
+describe('DB 기본 격리 수준이 REPEATABLE READ로 바뀌어도 결제 요청은 READ COMMITTED로 실행한다 (E2E)', () => {
+  let ctx: PaymentTestContext;
+
+  beforeAll(async () => {
+    const originalUrl = process.env.DATABASE_URL!;
+    const url = new URL(originalUrl);
+    url.searchParams.set(
+      'options',
+      '-c default_transaction_isolation=repeatable\\ read',
+    );
+    process.env.DATABASE_URL = url.toString();
+    try {
+      ctx = await createPaymentTestContext({ label: 'request-isolation' });
+    } finally {
+      process.env.DATABASE_URL = originalUrl;
+    }
+  });
+
+  afterAll(async () => {
+    await ctx.close();
+  });
+
+  it('먼저 커밋된 결제를 보고 두 번째 요청을 중복 결제로 거부한다', async () => {
+    const [{ level }] = await ctx.prisma.$queryRaw<{ level: string }[]>`
+      SELECT current_setting('default_transaction_isolation') AS level`;
+    expect(level).toBe('repeatable read');
+    const { orderId } = await ctx.orderWithFixedSeat();
+
+    const responses = await postPaymentTwiceAtOnce(ctx, orderId);
+
+    expectOnlyOneAccepted(responses);
   });
 });

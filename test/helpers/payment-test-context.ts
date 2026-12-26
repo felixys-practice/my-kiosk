@@ -27,7 +27,7 @@ export type PaymentTestActor = { id: string; token: string };
 /** 결제 요청 직전의 고정석 주문 */
 export type FixedSeatOrder = {
   orderId: string;
-  seatId: string; // 선점한 고정석 ID
+  seatId: string; // 선점한 고정석 ID(여러 석이면 첫 번째)
   amount: number; // 주문 금액(원)
 };
 
@@ -39,8 +39,13 @@ export type PaymentTestContext = {
   pgStub: PaymentPgStub;
   /** 주문하고 결제하는 고객 */
   customer: PaymentTestActor;
-  /** 고정석 정기권(30일)을 주문해 좌석을 선점한다 */
-  orderWithFixedSeat(options?: { amount?: number }): Promise<FixedSeatOrder>;
+  /** 고정석 정기권(30일)을 좌석 수만큼 주문해 좌석을 선점한다 */
+  orderWithFixedSeat(options?: {
+    amount?: number;
+    seatCount?: number;
+  }): Promise<FixedSeatOrder>;
+  /** 자유석 정기권(30일)을 주문한다(선점 없음) */
+  orderWithFreeSeat(): Promise<{ orderId: string }>;
   /** 이 컨텍스트가 만든 데이터를 지우고 앱을 닫는다 */
   close(): Promise<void>;
 };
@@ -124,17 +129,16 @@ export async function createPaymentTestContext(options: {
   });
 
   /**
-   * 상품을 등록하고 고정석을 지정해 주문한다
-   * @param orderOptions.amount 상품 가격(기본: 10000원)
-   * @returns 결제 요청 직전의 주문
+   * 점주 권한으로 정기권 상품을 등록한다
+   * @param seatType 상품 좌석 타입
+   * @param amount 상품 가격(원)
+   * @returns 상품 ID
    */
-  async function orderWithFixedSeat(
-    orderOptions: { amount?: number } = {},
-  ): Promise<FixedSeatOrder> {
-    const amount = orderOptions.amount ?? defaultAmount;
-
-    // 점주 권한으로 고정석 정기권 상품 등록
-    const { body: product } = await request(server)
+  async function createProduct(
+    seatType: SeatType,
+    amount: number,
+  ): Promise<string> {
+    const { body } = await request(server)
       .post(`/shops/${shop.id}/products`)
       .set('Authorization', `Bearer ${owner.token}`)
       .send({
@@ -144,31 +148,66 @@ export async function createPaymentTestContext(options: {
         usableDays: periodDays,
         purchasedDurationDays: periodDays,
         isActive: true,
-        seatType: SeatType.FIXED,
+        seatType,
       })
       .expect(201);
-    const productId = product.data as string;
+    return body.data as string;
+  }
 
-    const seat = await prisma.seat.create({
-      data: {
-        number: nextSeatNumber++,
-        shopId: shop.id,
-        type: SeatType.FIXED,
-        status: SeatStatus.AVAILABLE,
-      },
-    });
-
-    // 고객 주문(주문 생성 시 좌석을 선점한다)
-    const { body: order } = await request(server)
+  /**
+   * 고객이 주문한다(고정석 상품이면 주문 생성 시 좌석을 선점한다)
+   * @param orderedProducts 상품·수량·고정석 좌석
+   * @returns 주문 ID
+   */
+  async function createOrder(
+    orderedProducts: { productId: string; quantity: number; seatId?: string }[],
+  ): Promise<string> {
+    const { body } = await request(server)
       .post('/orders')
       .set('Authorization', `Bearer ${customer.token}`)
-      .send({
-        shopId: shop.id,
-        userId: customer.id,
-        orderedProducts: [{ productId, quantity: 1, seatId: seat.id }],
-      })
+      .send({ shopId: shop.id, userId: customer.id, orderedProducts })
       .expect(201);
-    return { orderId: order.data.id as string, seatId: seat.id, amount };
+    return body.data.id as string;
+  }
+
+  /**
+   * 상품을 등록하고 고정석을 지정해 주문한다
+   * @param orderOptions.amount 상품 가격(기본: 10000원)
+   * @param orderOptions.seatCount 주문할 고정석 수(기본: 1석)
+   * @returns 결제 요청 직전의 주문
+   */
+  async function orderWithFixedSeat(
+    orderOptions: { amount?: number; seatCount?: number } = {},
+  ): Promise<FixedSeatOrder> {
+    const amount = orderOptions.amount ?? defaultAmount;
+    const productId = await createProduct(SeatType.FIXED, amount);
+
+    const seatIds: string[] = [];
+    for (let i = 0; i < (orderOptions.seatCount ?? 1); i += 1) {
+      const seat = await prisma.seat.create({
+        data: {
+          number: nextSeatNumber++,
+          shopId: shop.id,
+          type: SeatType.FIXED,
+          status: SeatStatus.AVAILABLE,
+        },
+      });
+      seatIds.push(seat.id);
+    }
+
+    const orderId = await createOrder(
+      seatIds.map((seatId) => ({ productId, quantity: 1, seatId })),
+    );
+    return { orderId, seatId: seatIds[0], amount: amount * seatIds.length };
+  }
+
+  /**
+   * 자유석 상품을 등록하고 주문한다
+   * @returns 결제 요청 직전의 주문
+   */
+  async function orderWithFreeSeat(): Promise<{ orderId: string }> {
+    const productId = await createProduct(SeatType.FREE, defaultAmount);
+    return { orderId: await createOrder([{ productId, quantity: 1 }]) };
   }
 
   /**
@@ -203,6 +242,7 @@ export async function createPaymentTestContext(options: {
     pgStub,
     customer,
     orderWithFixedSeat,
+    orderWithFreeSeat,
     close,
   };
 }

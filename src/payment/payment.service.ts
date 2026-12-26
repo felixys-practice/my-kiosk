@@ -1,14 +1,21 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { PaymentRepository } from './payment.repository';
 import { PgPayload, PeriodPaymentData, TimePaymentData } from './payment.types';
-import { PaymentNotFoundError, PaymentAlreadyClosedError } from './errors';
+import {
+  DuplicatePaymentRequestError,
+  PaymentAlreadyClosedError,
+  PaymentNotFoundError,
+  PaymentRequesterMismatchError,
+} from './errors';
 import { OrderItemRepository } from 'src/order-item/order-item.repository';
 import { addDays } from 'date-fns';
 import {
   PaymentStatus,
+  Prisma,
   SeatReleaseReason,
   SeatType,
   TicketStatus,
+  VanType,
 } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { SeatHoldExpiredError } from 'src/seat-assignment/errors/seat-hold-expired.error';
@@ -18,7 +25,7 @@ import { RefundSystemService } from 'src/refund/refund-system.service';
 import { RefundStorageUnavailableError } from 'src/refund/errors';
 import { isDomainError } from 'src/common/errors';
 import type { PendingSend } from 'src/refund/refund-acceptance.service';
-import { PrismaService } from 'src/prisma/prisma.service';
+import { PrismaService, TransactionClient } from 'src/prisma/prisma.service';
 import {
   PAYMENT_PG_GATEWAY,
   type PaymentApprovalResult,
@@ -47,21 +54,14 @@ export class PaymentService {
    * 결제를 요청한다(VAN 승인 요청)
    * - 결재 요청
    * @param orderId 주문 ID
-   * @param requesterId 결제를 요청한 사용자 ID(주문자와 같아야 한다)
+   * @param requesterId 결제를 요청한 고객 ID(주문자와 같아야 한다)
    * @returns 생성한 결제 ID
+   * @throws PaymentRequesterMismatchError 요청자가 주문자가 아닐 때
    * @throws SeatHoldExpiredError 고정석 선점이 만료·해제됐을 때
+   * @throws DuplicatePaymentRequestError 주문에 유효 결제가 있을 때
    */
   async requestPayment(orderId: string, requesterId: string) {
-    // step 0. 고정석 선점이 점유 중인지 확인한다(research R12-C)
-    await this.assertSeatHoldsOccupying(orderId);
-
-    // step 1. payment 생성
-    const payment = await this.paymentRepository.createPayment(
-      orderId,
-      requesterId,
-      'KCP',
-      new Date(),
-    );
+    const payment = await this.createRequestedPayment(orderId, requesterId);
 
     const approval = await this.paymentPgGateway.requestApproval({
       paymentId: payment.id,
@@ -73,6 +73,55 @@ export class PaymentService {
       userId: requesterId,
     });
     return { paymentId: payment.id };
+  }
+
+  /**
+   * 주문 행과 선점 행을 잠그고 검사를 통과한 주문의 결제를 만든다 (결제 설계 5-1, 5-3)
+   * @param orderId 주문 ID
+   * @param requesterId 결제를 요청한 고객 ID
+   * @returns 커밋된 결제
+   */
+  private async createRequestedPayment(orderId: string, requesterId: string) {
+    const payment = await this.prisma.executeTransaction(
+      async (tx) => {
+        const ordererId = await this.paymentRepository.getOrdererId(
+          orderId,
+          tx,
+        );
+        if (ordererId !== requesterId) {
+          throw new PaymentRequesterMismatchError(orderId);
+        }
+
+        const order = await this.paymentRepository.lockOrder(orderId, tx);
+
+        const now = new Date();
+        const hasEndedHold = await this.checkOrderHoldsAndReleaseExpired(
+          orderId,
+          now,
+          tx,
+        );
+        // 여기서 예외를 던지면 만료된 선점의 해제도 롤백되므로, 커밋한 뒤에 거부한다
+        if (hasEndedHold) return undefined;
+
+        if (await this.paymentRepository.hasEffectivePayment(orderId, tx)) {
+          throw new DuplicatePaymentRequestError(orderId);
+        }
+
+        return this.paymentRepository.createPayment(
+          {
+            orderId,
+            amount: order.totalAmount,
+            van: VanType.KCP,
+            requestedAt: now,
+          },
+          tx,
+        );
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+
+    if (!payment) throw new SeatHoldExpiredError();
+    return payment;
   }
 
   /**
@@ -211,31 +260,32 @@ export class PaymentService {
   }
 
   /**
-   * 결제 요청 전에 주문의 고정석 선점이 모두 점유 중인지 확인한다
-   * - 만료된 선점은 HOLD_EXPIRED로 해제하고, 해제가 롤백되지 않도록 커밋한 뒤 예외를 던진다
+   * 이 주문이 잡아 둔 고정석 선점이 아직 점유 중인지 잠그고 확인한다
+   * - 다른 주문의 선점은 확인하지 않는다(좌석이 비어 있는지는 주문 생성 때 확인한다)
+   * - 확인하다가 발견한 만료된 선점은 HOLD_EXPIRED로 해제한다
    * @param orderId 주문 ID
-   * @returns 없음
-   * @throws SeatHoldExpiredError 만료·해제된 선점이 있을 때
+   * @param now 만료 판정 기준 시각
+   * @param tx 결제 요청 트랜잭션
+   * @returns 점유 중인 선점이 없는 고정석 항목이 있어 결제를 진행할 수 없으면 true(만료·해제·기록 없음·이미 활성화)
    */
-  private async assertSeatHoldsOccupying(orderId: string): Promise<void> {
-    // 고정석 주문 항목만 확인 대상
-    const orderItems = await this.orderItemRepository.getOrderItem(orderId);
+  private async checkOrderHoldsAndReleaseExpired(
+    orderId: string,
+    now: Date,
+    tx: TransactionClient,
+  ): Promise<boolean> {
+    const orderItems = await this.orderItemRepository.getOrderItem(orderId, tx);
     const fixedItemIds = orderItems
       .filter((item) => item.seatType === SeatType.FIXED)
       .map((item) => item.id);
-    if (fixedItemIds.length === 0) return;
+    if (fixedItemIds.length === 0) return false;
 
-    // 만료된 선점 해제(커밋)
-    const endedHoldItemIds = await this.prisma.executeTransaction((tx) =>
-      this.seatAssignmentService.releaseEndedHolds(
+    const endedItemIds =
+      await this.seatAssignmentService.checkHoldsAndReleaseExpired(
         fixedItemIds,
-        new Date(),
+        now,
         tx,
-      ),
-    );
-
-    // 커밋 후 거부
-    if (endedHoldItemIds.length > 0) throw new SeatHoldExpiredError();
+      );
+    return endedItemIds.length > 0;
   }
 
   /**

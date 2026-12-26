@@ -72,6 +72,7 @@ describe('SeatAssignmentService', () => {
       findActiveByTicket: vi.fn(),
       findHeldByOrderItems: vi.fn(),
       findLatestByOrderItem: vi.fn(),
+      lockByOrderItems: vi.fn(),
       create: vi.fn(),
       updateStatus: vi.fn(),
     } as unknown as Mocked<SeatAssignmentRepository>;
@@ -469,7 +470,7 @@ describe('SeatAssignmentService', () => {
     });
   });
 
-  describe('releaseEndedHolds', () => {
+  describe('checkHoldsAndReleaseExpired', () => {
     it('주문 항목의 선점 중 점유가 끝난 것을 HOLD_EXPIRED로 해제하고 그 주문 항목 ID를 반환한다', async () => {
       repository.findLatestByOrderItem.mockImplementation((orderItemId) => {
         const rows: Record<string, OpenSeatAssignment | null> = {
@@ -492,13 +493,22 @@ describe('SeatAssignmentService', () => {
         return Promise.resolve(rows[orderItemId]);
       });
 
-      const ended = await service.releaseEndedHolds(
+      const ended = await service.checkHoldsAndReleaseExpired(
         ['item-expired', 'item-occupying', 'item-released', 'item-none'],
         now,
         tx,
       );
 
       expect(ended).toEqual(['item-expired', 'item-released', 'item-none']);
+      expect(repository.lockByOrderItems).toHaveBeenCalledExactlyOnceWith(
+        ['item-expired', 'item-occupying', 'item-released', 'item-none'],
+        tx,
+      );
+      expect(
+        repository.lockByOrderItems.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        repository.findLatestByOrderItem.mock.invocationCallOrder[0],
+      );
       expect(repository.updateStatus).toHaveBeenCalledTimes(1);
       expect(repository.updateStatus).toHaveBeenCalledWith(
         ['a-expired'],

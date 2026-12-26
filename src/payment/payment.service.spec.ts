@@ -2,6 +2,7 @@
 import { vi, type Mocked } from 'vitest';
 import {
   PaymentStatus,
+  Prisma,
   SeatReleaseReason,
   SeatType,
   TicketType,
@@ -16,6 +17,10 @@ import type {
   PaymentApprovalResult,
   PaymentPgGateway,
 } from 'src/pg/payment-pg.gateway';
+import {
+  DuplicatePaymentRequestError,
+  PaymentRequesterMismatchError,
+} from './errors';
 import { PaymentRepository } from './payment.repository';
 import { PaymentService } from './payment.service';
 import { PeriodPaymentData, TimePaymentData } from './payment.types';
@@ -92,6 +97,9 @@ describe('PaymentService', () => {
         status: PaymentStatus.REQUESTED,
         approvedAmount: null,
       }),
+      getOrdererId: vi.fn().mockResolvedValue('user-1'),
+      lockOrder: vi.fn().mockResolvedValue({ totalAmount: 20000 }),
+      hasEffectivePayment: vi.fn().mockResolvedValue(false),
       createPayment: vi.fn().mockResolvedValue({ id: 'payment-1' }),
       recordPgTransactionId: vi.fn(),
       failRequestedPayment: vi.fn(),
@@ -115,7 +123,7 @@ describe('PaymentService', () => {
     seatAssignmentService = {
       activateByOrderItem: vi.fn().mockResolvedValue(true),
       releaseByOrderItems: vi.fn(),
-      releaseEndedHolds: vi.fn().mockResolvedValue([]),
+      checkHoldsAndReleaseExpired: vi.fn().mockResolvedValue([]),
     } as unknown as Mocked<SeatAssignmentService>;
     transactionLogger = {
       logTransaction: vi.fn(),
@@ -362,19 +370,63 @@ describe('PaymentService', () => {
 
   describe('requestPayment', () => {
     it('결제 요청 시 점유가 끝난 선점이 있으면 VAN 요청 전에 SeatHoldExpiredError다', async () => {
-      seatAssignmentService.releaseEndedHolds.mockResolvedValue(['item-fixed']);
+      seatAssignmentService.checkHoldsAndReleaseExpired.mockResolvedValue([
+        'item-fixed',
+      ]);
 
       await expect(
         service.requestPayment('order-1', 'user-1'),
       ).rejects.toBeInstanceOf(SeatHoldExpiredError);
 
       // 고정석 주문 항목만 확인하고, 결제는 만들지 않는다
-      expect(seatAssignmentService.releaseEndedHolds).toHaveBeenCalledWith(
-        ['item-fixed'],
-        expect.any(Date),
-        tx,
-      );
+      expect(
+        seatAssignmentService.checkHoldsAndReleaseExpired,
+      ).toHaveBeenCalledWith(['item-fixed'], expect.any(Date), tx);
       expect(paymentRepository.createPayment).not.toHaveBeenCalled();
+    });
+
+    it('요청자가 주문자가 아니면 주문 행을 잠그기 전에 PaymentRequesterMismatchError다', async () => {
+      await expect(
+        service.requestPayment('order-1', 'user-2'),
+      ).rejects.toBeInstanceOf(PaymentRequesterMismatchError);
+
+      expect(paymentRepository.lockOrder).not.toHaveBeenCalled();
+      expect(
+        seatAssignmentService.checkHoldsAndReleaseExpired,
+      ).not.toHaveBeenCalled();
+      expect(paymentRepository.createPayment).not.toHaveBeenCalled();
+    });
+
+    it('주문에 유효 결제가 있으면 PG에 요청하지 않고 DuplicatePaymentRequestError다', async () => {
+      paymentRepository.hasEffectivePayment.mockResolvedValue(true);
+
+      await expect(
+        service.requestPayment('order-1', 'user-1'),
+      ).rejects.toBeInstanceOf(DuplicatePaymentRequestError);
+
+      expect(paymentRepository.createPayment).not.toHaveBeenCalled();
+      expect(paymentPgGateway.requestApproval).not.toHaveBeenCalled();
+    });
+
+    it('주문 행을 잠근 뒤 선점을 확인하고, 그 뒤 유효 결제를 확인해 READ COMMITTED 트랜잭션에서 결제를 만든다', async () => {
+      paymentPgGateway.requestApproval.mockResolvedValue({
+        result: 'ACCEPTED',
+        pgTransactionId: 'pg-1',
+      });
+
+      await service.requestPayment('order-1', 'user-1');
+
+      const callOrder = [
+        paymentRepository.lockOrder,
+        seatAssignmentService.checkHoldsAndReleaseExpired,
+        paymentRepository.hasEffectivePayment,
+        paymentRepository.createPayment,
+      ].map((step) => vi.mocked(step).mock.invocationCallOrder[0]);
+      expect(callOrder).toEqual([...callOrder].sort((a, b) => a - b));
+      expect(prisma.executeTransaction).toHaveBeenCalledExactlyOnceWith(
+        expect.any(Function),
+        { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+      );
     });
 
     it.each(['ACCEPTED', 'APPROVED'] as const)(
