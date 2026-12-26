@@ -352,7 +352,7 @@ describe('결제 요청 (E2E)', () => {
   });
 });
 
-describe('DB 세션의 기본 격리 수준이 REPEATABLE READ일 때 결제 요청 (E2E)', () => {
+describe('DB 기본 격리 수준이 REPEATABLE READ로 바뀌어도 결제 요청은 READ COMMITTED로 실행한다 (E2E)', () => {
   let ctx: PaymentTestContext;
 
   beforeAll(async () => {
@@ -374,7 +374,7 @@ describe('DB 세션의 기본 격리 수준이 REPEATABLE READ일 때 결제 요
     await ctx.close();
   });
 
-  it('같은 주문에 동시에 온 결제 요청 두 건 중 하나만 성공한다', async () => {
+  it('먼저 커밋된 결제를 보고 두 번째 요청을 중복 결제로 거부한다', async () => {
     const [{ level }] = await ctx.prisma.$queryRaw<{ level: string }[]>`
       SELECT current_setting('default_transaction_isolation') AS level`;
     expect(level).toBe('repeatable read');
